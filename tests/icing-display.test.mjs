@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { icingSignal, icingSignals, precipitationEvidence } from '../site/time.mjs';
+import { icingSignal, icingSignals, precipitationEvidence, isPrecipitationOnly } from '../site/time.mjs';
 
-test('dry-night frost is rendered by mechanism rather than legacy high severity', () => {
-  assert.equal(icingSignal({index:67,category:'High',mechanism:'Frost or vapor deposition'}),icingSignals.frost);
+test('retired atmospheric-deposition category cannot appear on the new map', () => {
+  assert.equal(icingSignal({index:67,category:'High',mechanism:'Frost or vapor deposition'}),icingSignals.unknown);
+  assert.equal(Object.hasOwn(icingSignals,'frost'),false);
+  assert.equal(isPrecipitationOnly({schema:2}),false);
+  assert.equal(isPrecipitationOnly({schema:2,icing_scope:'precipitation_only'}),true);
   assert.equal(icingSignal({index:100,mechanism:'Residual moisture refreezing'}),icingSignals.refreeze);
   assert.equal(icingSignal({index:100,mechanism:'Active icing'}),icingSignals.active);
   assert.equal(icingSignal({index:1,mechanism:null}),icingSignals.unspecified);
