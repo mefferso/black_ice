@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Black Ice v4 | LIX Road Icing Outlook</title>
+  <link rel="stylesheet" href="./vendor/leaflet.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./vendor/leaflet.js"></script>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div><p class="region">Southeast Louisiana &amp; Southern Mississippi</p><h1>Road Icing Outlook</h1></div>
+    <div class="product"><span>Black Ice v4</span><a href="./forecast.json" id="json-link" hidden>Forecast JSON ↓</a></div>
+  </header>
+  <main>
+    <p class="notice" id="notice">Experimental · Unvalidated research guidance · Loading forecast…</p>
+    <div class="workspace">
+      <section class="map-panel" aria-labelledby="forecast-heading">
+        <div class="panel-header">
+          <div><h2 id="forecast-heading">Hourly point forecasts</h2><p id="valid">Forecast unavailable</p></div>
+          <fieldset id="surface" disabled><legend>Surface</legend>
+            <label><input type="radio" name="surface" value="bridge" checked> Bridges</label>
+            <label><input type="radio" name="surface" value="road"> Roads</label>
+          </fieldset>
+        </div>
+        <div id="map" aria-label="Representative forecast point map"></div>
+        <div class="timeline">
+          <button id="previous" disabled aria-label="Previous hour">←</button>
+          <button id="play" disabled aria-pressed="false">Play</button>
+          <button id="next" disabled aria-label="Next hour">→</button>
+          <input id="hour" type="range" min="0" max="71" value="0" aria-label="Forecast hour" disabled>
+          <span id="lead">– / 72</span>
+          <button id="fit" disabled>Fit map</button>
+        </div>
+        <ul id="legend" aria-label="Glaze-ice index categories"></ul>
+      </section>
+      <aside aria-labelledby="location-heading">
+        <section class="details">
+          <h2 id="location-heading">Location forecast</h2>
+          <label for="point" class="muted">Representative point</label>
+          <select id="point" disabled><option>Forecast unavailable</option></select>
+          <div id="hour-detail"></div>
+          <div id="episodes"></div>
+        </section>
+        <section class="details"><h2>Glaze and snow this hour</h2><p id="summary">Forecast unavailable</p><ul id="elevated"></ul></section>
+      </aside>
+    </div>
+    <section class="details series" aria-labelledby="series-heading">
+      <h2 id="series-heading">72-hour location trends</h2>
+      <p id="series-caption" class="muted">Select a forecast point to see its hourly trends.</p>
+      <div id="plots"></div>
+      <details id="table" hidden>
+        <summary>Hourly values</summary>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Glaze index</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid mm</th><th scope="col">Ice mm</th><th scope="col">Snow SWE mm</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>
+      </details>
+    </section>
+  </main>
+  <footer>Representative points · Experimental glaze-ice index, 0–100 · WFO LIX area</footer>
+</body>
+</html>

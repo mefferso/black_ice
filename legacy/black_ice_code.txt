@@ -1,0 +1,489 @@
+/***************************************
+ * Black Ice Probability Tool (weather.gov hourly) v3.7 (Debug Edition)
+ *
+ * INSTRUCTIONS:
+ * 1. Delete ALL existing code.
+ * 2. Paste this code.
+ * 3. Run 'setupBlackIceTool' again (CRITICAL STEP).
+ * 4. Run 'updateAllForecasts'.
+ * 5. Refresh your Web App / Map.
+ ***************************************/
+
+// ---- :contentReference[oaicite:4]{index=4}ple point per parish/county in WFO LIX CWA (22 LA parishes + 8 MS counties). Keep existing points.
+const LOCATIONS = [
+  // ----- Existing (leave as-is) -----
+  { code: "KBTR",  name: "Baton Rouge, LA (East Baton Rouge)",  lat: 30.4515, lon: -91.1871 },
+  { code: "KHDC",  name: "Hammond, LA (Tangipahoa)",            lat: 30.5044, lon: -90.4626 },
+  { code: "KHUM",  name: "Houma, LA (Terrebonne)",              lat: 29.5958, lon: -90.7195 },
+  { code: "KMSY",  name: "New Orleans, LA (Orleans)",           lat: 29.9511, lon: -90.0715 },
+  { code: "KASD",  name: "Slidell, LA (St. Tammany)",           lat: 30.2752, lon: -89.7812 },
+  { code: "KBXA",  name: "Bogalusa, LA (Washington)",           lat: 30.7910, lon: -89.8487 },
+  { code: "KHZR",  name: "New Roads, LA (Pointe Coupee)",       lat: 30.7016, lon: -91.4360 },
+  { code: "KMCB",  name: "McComb, MS (Pike)",                   lat: 31.2438, lon: -90.4532 },
+  { code: "KGPT",  name: "Gulfport, MS (Harrison)",             lat: 30.3674, lon: -89.0928 },
+  { code: "KPOP",  name: "Poplarville, MS (Pearl River)",       lat: 30.8402, lon: -89.5342 },
+  { code: "KWOOD", name: "Woodville, MS (Wilkinson)",           lat: 31.1046, lon: -91.2990 },
+
+  // ----- Additions to cover every remaining LIX parish/county -----
+  // Louisiana parishes (missing from list above)
+  { code: "LA_EFEL", name: "Clinton, LA (East Feliciana)",        lat: 30.8657, lon: -91.0187 },
+  { code: "LA_WFEL", name: "St. Francisville, LA (West Feliciana)",lat: 30.7799, lon: -91.3760 },
+  { code: "LA_WBTR", name: "Port Allen, LA (West Baton Rouge)",   lat: 30.4521, lon: -91.2104 },
+  { code: "LA_IBER", name: "Plaquemine, LA (Iberville)",          lat: 30.2905, lon: -91.2346 },
+  { code: "LA_ASCE", name: "Donaldsonville, LA (Ascension)",      lat: 30.1014, lon: -90.9943 },
+  { code: "LA_ASSU", name: "Napoleonville, LA (Assumption)",      lat: 29.9408, lon: -91.0257 },
+  { code: "LA_LIVI", name: "Denham Springs, LA (Livingston)",     lat: 30.4869, lon: -90.9562 },
+  { code: "LA_STHE", name: "Greensburg, LA (St. Helena)",         lat: 30.8302, lon: -90.6722 },
+  { code: "LA_STCH", name: "Hahnville, LA (St. Charles)",         lat: 29.9760, lon: -90.4115 },
+  { code: "LA_STJO", name: "LaPlace, LA (St. John the Baptist)",  lat: 30.0660, lon: -90.4803 },
+  { code: "LA_STJA", name: "Convent, LA (St. James)",             lat: 30.0208, lon: -90.8266 },
+  { code: "LA_STBD", name: "Chalmette, LA (St. Bernard)",         lat: 29.9422, lon: -89.9632 },
+  { code: "LA_JEFF", name: "Metairie, LA (Jefferson)",            lat: 29.9841, lon: -90.1529 },
+  { code: "LA_LAFO", name: "Thibodaux, LA (Lafourche)",           lat: 29.7958, lon: -90.8229 },
+  { code: "LA_PLQM", name: "Buras, LA (Plaquemines)",             lat: 29.3549, lon: -89.5316 },
+
+  // Mississippi counties (missing from list above)
+  { code: "MS_HANC", name: "Bay St. Louis, MS (Hancock)",         lat: 30.3080, lon: -89.3300 },
+  { code: "MS_JACK", name: "Pascagoula, MS (Jackson)",            lat: 30.3658, lon: -88.5561 },
+  { code: "MS_AMIT", name: "Liberty, MS (Amite)",                 lat: 31.1566, lon: -90.8120 },
+  { code: "MS_WALT", name: "Tylertown, MS (Walthall)",            lat: 31.1174, lon: -90.1415 }
+];
+
+
+// ---- Config ----
+const CONFIG = {
+  hoursToFetch: 72,
+  popRainThreshold: 40,
+  treatWxAsRain: true,
+  userAgent: "BlackIceTool/3.7 (contact: your.email@noaa.gov)",
+
+  tempPointsF: [40, 36, 33, 32, 28, 20, 10],
+  tempScores:  [0.0, 0.1, 0.8, 1.0, 1.0, 0.9, 0.7],
+  decayBreaksHours: [0, 1, 3, 6, 12, 24],
+  decayMultipliers: [1.0, 0.9, 0.7, 0.4, 0.1, 0.0],
+  windBreaksMph:    [0, 5, 10, 20, 30],
+  windMultipliers:  [1.0, 0.95, 0.85, 0.60, 0.40],
+  dewDepressionBreaks: [2, 5, 10, 20],
+  dewDryingMults:      [1.1, 1.0, 0.7, 0.5]
+};
+
+// ==========================================
+// 1. HELPERS (Moved to top for safety)
+// ==========================================
+
+function getBISpreadsheet_() {
+  // Priority 1: Current Active Sheet (Best for Setup)
+  try {
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) return active;
+  } catch(e) {}
+
+  // Priority 2: Stored ID (Best for Web App)
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty("BI_SPREADSHEET_ID");
+  if (id) {
+    try {
+      return SpreadsheetApp.openById(id);
+    } catch (e) {
+      throw new Error(`Could not open spreadsheet with ID ${id}. Did you delete it? Run Setup again.`);
+    }
+  }
+  
+  throw new Error("No Spreadsheet connected. Run 'Setup sheets' from the editor menu.");
+}
+
+function ensureSheet_(ss, name) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  return sh;
+}
+
+function formatLocal_(d) {
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), "EEE M/d ha").toLowerCase();
+}
+
+function makeHourlyAxis_(startDate, hours) {
+  const d = new Date(startDate);
+  d.setMinutes(0, 0, 0);
+  const arr = [];
+  for (let i = 0; i < hours; i++) arr.push(new Date(d.getTime() + i * 3600000));
+  return arr;
+}
+
+function cToF_(c) { return (c * 1.8) + 32; }
+function parseWindMph_(s) { 
+  const m = (s||"").match(/(\d+)/g);
+  return m && m.length > 1 ? (Number(m[0])+Number(m[1]))/2 : (m ? Number(m[0]) : 0);
+}
+function dewpointFromTempRhF_(t, rh) {
+  const c = (t-32)/1.8, h = Math.max(0.1, rh)/100;
+  const b = 17.625, cval = 243.04;
+  const num = Math.log(h) + (b*c)/(cval+c);
+  return cToF_((cval*num)/(b-num));
+}
+
+function interp_(x, xp, yp) {
+  if (x == null) return yp[yp.length-1];
+  if (xp.length !== yp.length) return 0;
+  const ascending = xp[1] > xp[0];
+  if (ascending) {
+    if (x <= xp[0]) return yp[0];
+    if (x >= xp[xp.length-1]) return yp[yp.length-1];
+    for (let i=1; i<xp.length; i++) {
+      if (x <= xp[i]) return yp[i-1] + ((x - xp[i-1]) / (xp[i] - xp[i-1])) * (yp[i] - yp[i-1]);
+    }
+  } else {
+    if (x >= xp[0]) return yp[0];
+    if (x <= xp[xp.length-1]) return yp[yp.length-1];
+    for (let i=1; i<xp.length; i++) {
+      if (x >= xp[i]) return yp[i-1] + ((x - xp[i-1]) / (xp[i] - xp[i-1])) * (yp[i] - yp[i-1]);
+    }
+  }
+  return yp[0];
+}
+
+function fetchJson_(url) {
+  const resp = UrlFetchApp.fetch(url, {
+    muteHttpExceptions: true,
+    headers: { "User-Agent": CONFIG.userAgent, "Accept": "application/geo+json" }
+  });
+  if (resp.getResponseCode() !== 200) throw new Error(`API ${resp.getResponseCode()}`);
+  return JSON.parse(resp.getContentText());
+}
+
+// ==========================================
+// 2. WEB APP & API
+// ==========================================
+
+function doGet(e) {
+  // JSON endpoint
+  if (e && e.parameter && e.parameter.json === "1") {
+    const payload = getMapData();
+    return ContentService
+      .createTextOutput(JSON.stringify(payload))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // Serve HTML with injected data URL
+  const t = HtmlService.createTemplateFromFile("map");
+  t.dataUrl = ScriptApp.getService().getUrl() + "?json=1";  // <-- always correct
+  return t.evaluate()
+    .setTitle("Black Ice Map")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+
+
+function getMapData() {
+  try {
+    const ss = getBISpreadsheet_();
+    const sheetName = "BI Dashboard";
+    const sh = ss.getSheetByName(sheetName);
+    
+    if (!sh) return { error: `Sheet '${sheetName}' not found.` };
+
+    const data = sh.getDataRange().getValues();
+    if (data.length < 2) return { error: "Dashboard is empty." };
+
+    // Pull last-updated note from cell A1 (set by updateAllForecasts)
+    const updatedNote = sh.getRange(1, 1).getNote();
+
+    // Row 1 contains Headers (Valid Time, KBTR, KHDC...)
+    const headers = data[0].map(h => String(h).trim());
+    
+    // Find column index for each Location Code
+    // We map the header name (e.g., "KBTR") to the full location object from your config
+    const locationMap = {}; 
+    LOCATIONS.forEach(loc => {
+      const colIndex = headers.indexOf(loc.code);
+      if (colIndex > -1) {
+        locationMap[colIndex] = loc;
+      }
+    });
+
+    const outputRows = [];
+    const currentYear = new Date().getFullYear();
+
+    // Start at Row 2 (Index 1) to skip headers
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      const timeStr = String(row[0]); // e.g., "Sun 1/25 1:00 AM"
+      
+      // PARSE DATE: The dashboard lacks the Year, so we add it manually.
+      // This allows the map to sort correctly.
+      let timeDate = new Date(`${timeStr} ${currentYear}`);
+      
+      // If date parsing failed, skip this row
+      if (isNaN(timeDate.getTime())) continue;
+
+      const timeISO = timeDate.toISOString();
+
+      // Iterate over every column in this row
+      for (let c = 1; c < row.length; c++) {
+        // If this column corresponds to a known location
+        if (locationMap[c]) {
+          const loc = locationMap[c];
+          const riskValue = row[c];
+
+          // Only add valid numbers (even 0 is a valid number, empty string is not)
+          if (typeof riskValue === 'number') {
+            outputRows.push({
+              timeISO: timeISO,
+              timeLocal: timeStr,
+              code: loc.code,
+              lat: loc.lat,
+              lon: loc.lon,
+              probPct: riskValue
+            });
+          }
+        }
+      }
+    }
+
+    return { 
+      success: true, 
+      rows: outputRows, 
+      sheetName: sheetName,
+      source: "Dashboard Direct",
+      updated: (updatedNote ? updatedNote : "")
+    };
+
+  } catch (e) {
+    return { error: "Script Error: " + e.message };
+  }
+}
+
+
+// ==========================================
+// 3. MAIN LOGIC & SETUP
+// ==========================================
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu("Black Ice")
+    .addItem("1. Setup sheets (Fixes Connection)", "setupBlackIceTool")
+    .addItem("2. Update data now", "updateAllForecasts")
+    .addSeparator()
+    .addItem("Install hourly trigger", "installHourlyTrigger")
+    .addToUi();
+}
+
+function setupBlackIceTool() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  // FORCE Update the ID
+  PropertiesService.getScriptProperties().setProperty("BI_SPREADSHEET_ID", ss.getId());
+
+  ensureSheet_(ss, "BI Dashboard");
+  ensureSheet_(ss, "BI Map Data");
+  LOCATIONS.forEach(loc => ensureSheet_(ss, `BI Detail - ${loc.code}`));
+
+  // Dashboard Init
+  const dash = ss.getSheetByName("BI Dashboard");
+  dash.clear();
+  dash.getRange(1, 1).setValue("Valid Time");
+  LOCATIONS.forEach((loc, i) => dash.getRange(1, 2 + i).setValue(loc.code || loc.name));
+  dash.setFrozenRows(1);
+  dash.setFrozenColumns(1);
+  formatDashboard_(dash);
+
+  SpreadsheetApp.getUi().alert(`Setup complete for file:\n${ss.getName()}\n\nID saved to ScriptProperties.`);
+}
+
+function installHourlyTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  triggers.forEach(t => { if (t.getHandlerFunction() === "updateAllForecasts") ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger("updateAllForecasts").timeBased().everyHours(1).create();
+  SpreadsheetApp.getUi().alert("Hourly trigger installed.");
+}
+
+function updateAllForecasts() {
+  console.log("Starting update...");
+  const ss = getBISpreadsheet_();
+  const dash = ensureSheet_(ss, "BI Dashboard");
+
+  const now = new Date();
+  const axis = makeHourlyAxis_(now, CONFIG.hoursToFetch);
+
+  const results = LOCATIONS.map(loc => {
+    try {
+      const hourly = fetchWeatherGovHourly_(loc.lat, loc.lon, axis);
+      const computed = computeBlackIce_(hourly);
+      writeDetail_(ss, loc.code || loc.name, computed);
+      return computed;
+    } catch (e) {
+      console.error(`Error ${loc.code}: ${e.message}`);
+      return null;
+    }
+  });
+
+  // Write Dashboard
+  const rows = [];
+  for (let r = 0; r < axis.length; r++) {
+    const row = [formatLocal_(axis[r])];
+    for (let i = 0; i < LOCATIONS.length; i++) {
+      const res = results[i];
+      if (res && res.prob && res.prob[r] !== undefined) row.push(res.prob[r]);
+      else row.push("Err");
+    }
+    rows.push(row);
+  }
+
+  if (dash.getLastRow() > 1) dash.getRange(2, 1, dash.getLastRow() - 1, dash.getLastColumn()).clearContent();
+  if (rows.length > 0) {
+    dash.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+    applyProbabilityShading_(dash, 2, 2, rows.length, LOCATIONS.length);
+  }
+  formatDashboard_(dash);
+  dash.getRange(1, 1).setNote(`Updated: ${new Date().toString()}`);
+
+  writeMapData_(ss, axis, results);
+  console.log("Update complete.");
+}
+
+function writeMapData_(ss, axis, results) {
+  const sh = ensureSheet_(ss, "BI Map Data");
+  sh.clear();
+  sh.getRange(1, 1, 1, 6).setValues([["timeISO", "timeLocal", "code", "lat", "lon", "probPct"]]);
+
+  const rows = [];
+  for (let t = 0; t < axis.length; t++) {
+    for (let i = 0; i < LOCATIONS.length; i++) {
+      const loc = LOCATIONS[i];
+      const res = results[i];
+      const p = (res && res.prob && res.prob[t] != null) ? res.prob[t] : null;
+
+      rows.push([
+        axis[t].toISOString(),
+        formatLocal_(axis[t]),
+        loc.code || loc.name,
+        loc.lat,
+        loc.lon,
+        p
+      ]);
+    }
+  }
+
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, 6).setValues(rows);
+    sh.setFrozenRows(1);
+  }
+}
+
+function writeDetail_(ss, locName, computed) {
+  const sh = ensureSheet_(ss, `BI Detail - ${locName}`);
+  sh.clear();
+  const headers = [["Valid Time (Local)", "Temp (F)", "DewPoint (F)", "Wind (mph)", "PoP (%)", "Wx Summary", "Wet?", "Hours Since Wet", "Black Ice Prob (%)"]];
+  sh.getRange(1, 1, 1, headers[0].length).setValues(headers);
+  if (computed.detailRows.length > 0) sh.getRange(2, 1, computed.detailRows.length, headers[0].length).setValues(computed.detailRows);
+  sh.setFrozenRows(1);
+}
+
+function fetchWeatherGovHourly_(lat, lon, axisTimes) {
+  const cache = CacheService.getScriptCache();
+  const axisKey = Math.floor(axisTimes[0].getTime() / 3600000);
+  const cacheKey = `v3_${lat.toFixed(3)}_${lon.toFixed(3)}_${axisKey}`;
+  
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    const obj = JSON.parse(cached);
+    obj.times = obj.times.map(t => new Date(t));
+    return obj;
+  }
+
+  const pointsUrl = `https://api.weather.gov/points/${lat},${lon}`;
+  const points = fetchJson_(pointsUrl);
+  const forecastUrl = points?.properties?.forecastHourly;
+  if (!forecastUrl) throw new Error("No forecastHourly url");
+
+  const hourly = fetchJson_(forecastUrl);
+  const periods = hourly?.properties?.periods || [];
+  
+  const byHour = {};
+  periods.forEach(p => {
+    const dt = new Date(p.startTime);
+    const hkey = Math.floor(dt.getTime() / 3600000);
+    const tempF = (p.temperature != null) ? Number(p.temperature) : null;
+    let dewF = null;
+    if (p.dewpoint?.value != null) dewF = cToF_(p.dewpoint.value);
+    else if (p.relativeHumidity?.value != null && tempF != null) dewF = dewpointFromTempRhF_(tempF, p.relativeHumidity.value);
+
+    byHour[hkey] = {
+      tempF, dewF,
+      windMph: parseWindMph_(p.windSpeed),
+      popPct: (p.probabilityOfPrecipitation?.value || 0),
+      wx: p.shortForecast || ""
+    };
+  });
+
+  const out = { times: axisTimes, tempF: [], dewF: [], windMph: [], popPct: [], wx: [], rainFlag: [] };
+  axisTimes.forEach(t => {
+    const hkey = Math.floor(t.getTime() / 3600000);
+    const v = byHour[hkey] || {};
+    out.tempF.push(v.tempF); out.dewF.push(v.dewF); out.windMph.push(v.windMph || 0); out.popPct.push(v.popPct || 0); out.wx.push(v.wx || "");
+  });
+
+  out.rainFlag = out.times.map((t, i) => {
+    const pop = out.popPct[i];
+    const wx = out.wx[i].toLowerCase();
+    const isWetWx = CONFIG.treatWxAsRain && (wx.includes("rain") || wx.includes("shower") || wx.includes("drizzle") || wx.includes("snow") || wx.includes("ice") || wx.includes("freezing"));
+    return (pop >= CONFIG.popRainThreshold) || isWetWx;
+  });
+
+  cache.put(cacheKey, JSON.stringify(out), 900);
+  return out;
+}
+
+function computeBlackIce_(data) {
+  const n = data.times.length;
+  const hoursSinceRain = new Array(n).fill(null);
+  let lastWetIdx = null;
+  for (let i = 0; i < n; i++) {
+    if (data.rainFlag[i]) lastWetIdx = i;
+    hoursSinceRain[i] = (lastWetIdx == null) ? null : (i - lastWetIdx);
+  }
+
+  const prob = [];
+  const detailRows = [];
+  for (let i = 0; i < n; i++) {
+    const T = data.tempF[i], D = data.dewF[i], W = data.windMph[i], wet = data.rainFlag[i], hsr = hoursSinceRain[i];
+    let p = 0;
+    if (T != null && !isNaN(T)) {
+      const dewDep = (D != null) ? (T - D) : 5;
+      const tempRisk = interp_(T, CONFIG.tempPointsF, CONFIG.tempScores);
+      if (wet) p = (T <= 32) ? 0.95 : 0;
+      else if (hsr !== null) {
+        p = tempRisk * (interp_(hsr, CONFIG.decayBreaksHours, CONFIG.decayMultipliers) * interp_(W, CONFIG.windBreaksMph, CONFIG.windMultipliers) * interp_(dewDep, CONFIG.dewDepressionBreaks, CONFIG.dewDryingMults));
+      }
+      if (dewDep < 3 && W < 8 && T <= 32) p = Math.max(p, tempRisk * 0.5);
+      if (T >= 36) p = 0;
+    }
+    const pct = Math.round(Math.max(0, Math.min(1, p)) * 100);
+    prob.push(pct);
+    detailRows.push([formatLocal_(data.times[i]), T, D, W, data.popPct[i], data.wx[i], wet?"Y":"", hsr, pct]);
+  }
+  return { times: data.times, prob, detailRows };
+}
+
+function formatDashboard_(sh) {
+  sh.getDataRange().setFontFamily("Arial").setHorizontalAlignment("center");
+  sh.getRange("1:1").setBackground("#111827").setFontColor("white").setFontWeight("bold");
+  drawLegend_(sh);
+}
+function drawLegend_(sh) {
+  const col = LOCATIONS.length + 3;
+  sh.getRange(2, col).setValue("Legend").setFontWeight("bold");
+  const colors = [["80+", "#7a0000", "white"], ["60-79", "#c00000", "white"], ["40-59", "#ff7a00", "black"], ["20-39", "#ffd966", "black"], ["1-19", "#fff2cc", "black"]];
+  colors.forEach((c, i) => sh.getRange(3+i, col).setValue(c[0]).setBackground(c[1]).setFontColor(c[2]));
+}
+function applyProbabilityShading_(sh, r, c, nr, nc) {
+  const range = sh.getRange(r, c, nr, nc);
+  const rules = [
+    SpreadsheetApp.newConditionalFormatRule().whenNumberBetween(80,100).setBackground("#7a0000").setFontColor("white").setRanges([range]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberBetween(60,79).setBackground("#c00000").setFontColor("white").setRanges([range]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberBetween(40,59).setBackground("#ff7a00").setRanges([range]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberBetween(20,39).setBackground("#ffd966").setRanges([range]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberBetween(1,19).setBackground("#fff2cc").setRanges([range]).build()
+  ];
+  sh.setConditionalFormatRules(rules);
+}

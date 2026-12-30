@@ -1,0 +1,143 @@
+name: Black Ice forecast
+
+on:
+  pull_request:
+  push:
+    branches: [black-ice-v4, main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: black-ice-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m unittest discover -s tests -v
+      - run: node --test tests/*.test.mjs
+      - run: node --check site/app.mjs
+
+  forecast:
+    needs: tests
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Restore last successful observation analysis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p runtime
+          if run_id=$(gh run list --workflow forecast.yml --branch "$REF_NAME" --status success --limit 20 \
+              --json databaseId,event --jq 'map(select(.event != "pull_request"))[0].databaseId // empty') &&
+              [ -n "$run_id" ]; then
+            if ! gh run download "$run_id" --name black-ice-observation-cache --dir runtime; then
+              echo "::warning::Prior observation cache unavailable. Using current observation history."
+            fi
+          fi
+      - name: Acquire, model and validate live guidance
+        run: python -m blackice.forecast runtime
+      - name: Retain observation checkpoints and point QPE
+        run: |
+          python - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          cutoff = (datetime.now(timezone.utc) - timedelta(hours=48)).strftime("%Y%m%d%H")
+          for path in Path("runtime/qpe").glob("*.json"):
+              if path.stem < cutoff:
+                  path.unlink()
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        with:
+          name: black-ice-observation-cache
+          path: |
+            runtime/state.json
+            runtime/points/
+            runtime/qpe/
+          retention-days: 2
+          if-no-files-found: error
+      - name: Stage static application and validated forecast
+        run: cp runtime/forecast.json site/forecast.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: forecast
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      published_at: ${{ steps.published.outputs.time }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy validated research guidance
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Record confirmed Pages deployment time
+        id: published
+        run: date -u '+time=%Y-%m-%dT%H:%M:%SZ' >> "$GITHUB_OUTPUT"
+
+  archive:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: runtime/pages
+      - name: Package the deployed forecast
+        id: snapshot
+        env:
+          PUBLISHED_AT: ${{ needs.deploy.outputs.published_at }}
+        run: |
+          tar -xOf runtime/pages/artifact.tar ./forecast.json > runtime/deployed-forecast.json
+          python -m tools.archive_forecast runtime/deployed-forecast.json runtime/issued \
+            --revision "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --published-at "$PUBLISHED_AT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: as-issued-forecast-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.snapshot.outputs.archive }}
+          retention-days: 90
+          if-no-files-found: error
+      - name: Append to monthly archive
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.snapshot.outputs.archive }}
+          MONTH: ${{ steps.snapshot.outputs.month }}
+        run: bash tools/store_forecast_archive.sh "$ARCHIVE" "$MONTH"

@@ -1,0 +1,629 @@
+// ===============================
+// FIXED + POLISHED MAP (WORKS WITH BI DASHBOARD "rows" PAYLOAD)
+// ===============================
+//
+// Why your map showed "Loaded 0 hours":
+// - Your Code.gs getMapData() returns { success:true, rows:[...] }
+// - My earlier "polished" HTML expected { hours:[...] }
+//
+// This version reads directly from the BI Dashboard rows payload (same approach your working version used),
+// but keeps the nicer UI, basemap, and controls.
+//
+// Instructions:
+// 1) Apps Script editor -> your HTML file (the one served by doGet; usually map.html)
+// 2) Select all -> paste EVERYTHING from below (replace the file)
+// 3) Save -> refresh the web app
+//
+
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Road Conditions Dashboard</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+  <style>
+    :root{
+      --bg: #0b1220;
+      --card2: rgba(255,255,255,0.09);
+      --line: rgba(255,255,255,0.18);
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.65);
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --shadow: 0 18px 50px rgba(0,0,0,0.35);
+      --radius: 18px;
+      --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    html, body { height: 100%; margin: 0; font-family: var(--font); background: var(--bg); }
+    #app{ height: 100%; width: 100%; position: relative; overflow: hidden; }
+    #map{ height: 100%; width: 100%; }
+
+    .topFade{
+      position:absolute; top:0; left:0; right:0; height:120px;
+      background: linear-gradient(to bottom, rgba(11,18,32,0.92), rgba(11,18,32,0));
+      pointer-events:none; z-index: 400;
+    }
+
+    .panel{
+      position:absolute; top:16px; left:72px;
+      width: 360px; max-width: calc(100% - 32px);
+      background: radial-gradient(1200px 600px at -20% -20%, rgba(110,231,255,0.20), transparent 55%),
+                  linear-gradient(180deg, rgba(11,18,32,0.92), rgba(11,18,32,0.72));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      z-index: 500;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      overflow:hidden;
+    }
+
+    .panelHeader{
+      padding: 14px 16px;
+      display:flex; align-items:center; justify-content:space-between;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .titleWrap{ display:flex; flex-direction:column; gap:2px; }
+    .title{ font-size: 16px; font-weight: 800; letter-spacing: 0.2px; color: var(--text); }
+    .subtitle{ font-size: 12px; color: var(--muted); }
+
+    .pill{
+      font-size: 11px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(110,231,255,0.14);
+      border: 1px solid rgba(110,231,255,0.28);
+      color: rgba(110,231,255,0.95);
+      font-weight: 700;
+      display:flex; gap:6px; align-items:center;
+    }
+
+    .panelBody{ padding: 12px 16px 14px; display:flex; flex-direction:column; gap:12px; }
+
+    .statsRow{ display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; }
+    .stat{
+      background: var(--card2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px 10px;
+    }
+    .stat .k{ font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .7px; }
+    .stat .v{ margin-top: 4px; font-size: 16px; font-weight: 800; color: var(--text); }
+
+    .controlBlock{
+      background: var(--card2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    .row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+
+    .btnRow{ display:flex; gap:8px; }
+    button{
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-weight: 800;
+      cursor:pointer;
+      transition: transform .08s ease, background .15s ease;
+    }
+    button:hover{ background: rgba(255,255,255,0.12); }
+    button:active{ transform: translateY(1px); }
+
+    .rangeWrap{ display:flex; flex-direction:column; gap:6px; }
+    input[type="range"]{ width:100%; }
+
+    .toggle{
+      display:flex; align-items:center; gap:10px;
+      font-size: 12px; color: var(--text);
+    }
+    .toggle input{ transform: scale(1.1); }
+
+    .legend{
+      display:grid; grid-template-columns: 1fr 1fr; gap:8px;
+      margin-top: 4px;
+    }
+    .legendItem{
+      display:flex; align-items:center; gap:8px;
+      font-size: 12px; color: var(--text);
+      background: rgba(0,0,0,0.12);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+    .dot{ width:10px; height:10px; border-radius:999px; }
+
+    .footer{
+      font-size: 11px;
+      color: var(--muted);
+      padding-top: 6px;
+      display:flex; justify-content:space-between; align-items:center;
+    }
+
+    .hamburger{
+      display:none;
+      position:absolute; top:16px; right:16px;
+      z-index: 600;
+      border-radius: 14px;
+      padding: 10px 12px;
+      background: rgba(255,255,255,0.10);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    @media (max-width: 720px){
+      .panel{ left:12px; right:12px; width: auto; top:60px; }
+      .hamburger{ display:block; }
+      .panel.collapsed{ display:none; }
+    }
+
+    .riskMarker{
+      width: 26px; height: 26px;
+      border-radius: 999px;
+      display:flex; align-items:center; justify-content:center;
+      font-weight: 900;
+      color: rgba(255,255,255,0.95);
+      border: 2px solid rgba(255,255,255,0.28);
+      box-shadow: 0 10px 22px rgba(0,0,0,0.28);
+      transform: translateZ(0);
+      position: relative;
+    }
+
+    .pulse::after{
+      content:"";
+      position:absolute;
+      width: 26px; height: 26px;
+      border-radius: 999px;
+      box-shadow: 0 0 0 0 rgba(239,68,68,0.65);
+      animation: pulse 1.6s infinite;
+      top:0; left:0;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.50); }
+      70% { transform: scale(1.9); box-shadow: 0 0 0 16px rgba(239,68,68,0); }
+      100% { transform: scale(1.9); box-shadow: 0 0 0 16px rgba(239,68,68,0); }
+    }
+
+    .leaflet-control-zoom{
+      border-radius: 14px !important;
+      overflow:hidden;
+      border: 1px solid rgba(0,0,0,0.25);
+      box-shadow: 0 14px 36px rgba(0,0,0,0.35);
+    }
+    .leaflet-control-zoom a{ background: rgba(255,255,255,0.92) !important; }
+
+    .leaflet-popup-content-wrapper{
+      border-radius: 16px;
+      box-shadow: 0 20px 55px rgba(0,0,0,0.45);
+      overflow:hidden;
+    }
+    .leaflet-popup-content{ margin: 12px 14px; }
+    .popupTitle{ font-weight: 900; margin: 0 0 6px; }
+    .popupRow{ font-size: 12px; margin: 4px 0; }
+    .badge{
+      display:inline-flex; align-items:center; gap:6px;
+      border-radius: 999px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      border: 1px solid rgba(0,0,0,0.12);
+      background: rgba(0,0,0,0.06);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="topFade"></div>
+
+    <button class="hamburger" id="hamburger">☰</button>
+
+    <div class="panel" id="panel">
+      <div class="panelHeader">
+        <div class="titleWrap">
+          <div class="title">Road Conditions</div>
+          <div class="subtitle" id="updatedText">Loading…</div>
+        </div>
+        <div class="pill" title="Timeline index">
+          <span>Hour</span>
+          <span id="hourPill">—</span>
+        </div>
+      </div>
+
+      <div class="panelBody">
+        <div class="statsRow">
+          <div class="stat"><div class="k">Max Risk</div><div class="v" id="maxRisk">—</div></div>
+          <div class="stat"><div class="k">Stations</div><div class="v" id="stationCount">—</div></div>
+          <div class="stat"><div class="k">Non-Zero</div><div class="v" id="nonzeroCount">—</div></div>
+        </div>
+
+        <div class="controlBlock">
+          <div class="row">
+            <div class="btnRow">
+              <button id="playBtn">▶ Play</button>
+              <button id="stepBackBtn">◀</button>
+              <button id="stepFwdBtn">▶</button>
+            </div>
+            <button id="fitBtn" title="Fit map to data">Fit</button>
+          </div>
+
+          <div class="rangeWrap">
+            <div class="row">
+              <div style="font-size:12px; color: var(--text); font-weight:800;">Timeline</div>
+              <div style="font-size:12px; color: var(--muted);" id="timeLabel">—</div>
+            </div>
+            <input type="range" id="hourSlider" min="0" max="0" step="1" value="0" />
+          </div>
+
+          <div class="row">
+            <label class="toggle"><input type="checkbox" id="heatToggle" checked> Heatmap</label>
+            <label class="toggle"><input type="checkbox" id="markerToggle" checked> Markers</label>
+          </div>
+
+          <div class="row">
+            <label class="toggle"><input type="checkbox" id="darkToggle"> Dark map</label>
+            <label class="toggle"><input type="checkbox" id="autoFitToggle" checked> Auto-fit</label>
+          </div>
+        </div>
+
+        <div class="legend">
+          <div class="legendItem"><span class="dot" style="background: var(--good)"></span> Low</div>
+          <div class="legendItem"><span class="dot" style="background: var(--warn)"></span> Moderate</div>
+          <div class="legendItem"><span class="dot" style="background: var(--bad)"></span> High</div>
+          <div class="legendItem"><span class="dot" style="background: rgba(255,255,255,0.35)"></span> 0 / None</div>
+        </div>
+
+        <div class="footer">
+          <span>WFOLIX • internal</span>
+          <span id="statusText">Fetching…</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="map"></div>
+  </div>
+
+<script>
+  let map;
+  let baseLight, baseDark, labelLayer;
+  let heatLayer;
+  let markerLayer = L.layerGroup();
+
+  let times = [];
+  let dataByTime = {};
+  let currentIndex = 0;
+  let playTimer = null;
+
+  function setStatus(msg){ document.getElementById('statusText').textContent = msg; }
+
+  function riskToColorPct(pct){
+    const p = Number(pct) || 0;
+    if (p >= 66) return getComputedStyle(document.documentElement).getPropertyValue('--bad').trim();
+    if (p >= 33) return getComputedStyle(document.documentElement).getPropertyValue('--warn').trim();
+    if (p > 0)   return getComputedStyle(document.documentElement).getPropertyValue('--good').trim();
+    return 'rgba(255,255,255,0.45)';
+  }
+
+  function riskLabelPct(pct){
+    const p = Number(pct) || 0;
+    if (p >= 66) return 'High';
+    if (p >= 33) return 'Moderate';
+    if (p > 0)   return 'Low';
+    return 'None';
+  }
+
+  function formatHourLabel(rawStr){
+    const s = String(rawStr || '').trim();
+
+    // Match formats like "6:00 AM" or "6 AM" or "06:00 AM"
+    const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*([AP]M)/i);
+    if (m){
+      const hr = parseInt(m[1], 10);
+      const min = (m[2] || '00');
+      const ap = m[3].toLowerCase();
+      // Drop :00, keep minutes if not :00
+      return (min !== '00') ? `${hr}:${min}${ap}` : `${hr}${ap}`;
+    }
+
+    // Handle JS Date string like "Sun Jan 25 2026 21:00:00 GMT-0600 (Central Standard Time)"
+    const d = new Date(s);
+    if (!isNaN(d.getTime())){
+      let h = d.getHours();
+      const ap = (h >= 12) ? 'pm' : 'am';
+      h = h % 12;
+      if (h === 0) h = 12;
+      return `${h}${ap}`;
+    }
+
+    return s;
+  }
+
+  // Clean up the header "Updated" line (no GMT junk, no "Updated" twice)
+  function formatUpdatedText(rawStr){
+    let s = String(rawStr || '').trim();
+    if (!s) return 'Updated: —';
+
+    // Strip leading "Updated:" (even if repeated)
+    while (s.toLowerCase().startsWith('updated:')){
+      s = s.slice(8).trim();
+    }
+
+    // Strip the ugly timezone tail for display
+    const gmtIdx = s.indexOf('GMT');
+    if (gmtIdx !== -1){
+      s = s.substring(0, gmtIdx).trim();
+    }
+
+    // If it's a parseable date, format compactly
+    const d = new Date(s);
+    if (!isNaN(d.getTime())){
+      const day = d.toLocaleDateString(undefined, { weekday:'short', month:'short', day:'numeric' });
+      let time = d.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit', hour12:true });
+      time = time.toLowerCase().replace(' am','am').replace(' pm','pm');
+      return `Updated: ${day} • ${time}`;
+    }
+
+    return `Updated: ${s}`;
+  }
+
+
+  function makeMarker(lat, lon, pct){
+    const color = riskToColorPct(pct);
+    const isPulse = (Number(pct) || 0) >= 66;
+    const val = Math.round(Number(pct) || 0);
+    const html = `<div class="riskMarker ${isPulse ? 'pulse' : ''}" style="background:${color}">${val}</div>`;
+    return L.marker([lat, lon], {
+      icon: L.divIcon({ className: '', html, iconSize: [26, 26], iconAnchor: [13, 13] })
+    });
+  }
+
+  function buildPopup(pt){
+    const pct = Number(pt.probPct) || 0;
+    const badgeColor = riskToColorPct(pct);
+    return `
+      <div>
+        <div class="popupTitle">${pt.code}</div>
+        <div class="popupRow"><span class="badge" style="border-color:${badgeColor}; background:${badgeColor}22;"><b>${riskLabelPct(pct)}</b> • ${Math.round(pct)}%</span></div>
+        <div class="popupRow"><b>Valid:</b> ${formatHourLabel(pt.timeLocal || pt.timeISO || '')}</div>
+      </div>
+    `;
+  }
+
+  function initMap(){
+    map = L.map('map', { zoomControl: true, preferCanvas: true, keyboard: false });
+
+    baseLight = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      attribution: '©OpenStreetMap, ©CARTO', subdomains: 'abcd', maxZoom: 19
+    });
+
+    baseDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '©OpenStreetMap, ©CARTO', subdomains: 'abcd', maxZoom: 19
+    });
+
+    labelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+      attribution: '', subdomains: 'abcd', maxZoom: 19, opacity: 0.9
+    });
+
+    baseLight.addTo(map);
+    labelLayer.addTo(map);
+    markerLayer.addTo(map);
+
+    map.setView([30.25, -90.5], 8);
+  }
+
+  function setBasemap(isDark){
+    if (isDark){
+      if (map.hasLayer(baseLight)) map.removeLayer(baseLight);
+      if (!map.hasLayer(baseDark)) baseDark.addTo(map);
+      if (map.hasLayer(labelLayer)) map.removeLayer(labelLayer);
+    } else {
+      if (map.hasLayer(baseDark)) map.removeLayer(baseDark);
+      if (!map.hasLayer(baseLight)) baseLight.addTo(map);
+      if (!map.hasLayer(labelLayer)) labelLayer.addTo(map);
+    }
+  }
+
+  function updateUIForIndex(index, points){
+    const probs = (points || []).map(p => Number(p.probPct) || 0);
+    const max = probs.length ? Math.max(...probs) : 0;
+    const nz = probs.filter(v => v > 0).length;
+
+    document.getElementById('maxRisk').textContent = `${Math.round(max)}%`;
+    document.getElementById('stationCount').textContent = probs.length;
+    document.getElementById('nonzeroCount').textContent = nz;
+    document.getElementById('hourPill').textContent = index;
+
+    if (points && points.length){
+      const raw = points[0].timeLocal || points[0].timeISO || '';
+      const label = formatHourLabel(raw) || `Hour ${index}`;
+      const el = document.getElementById('timeLabel');
+      el.textContent = label;
+      // Keep full string on hover for sanity/debugging
+      el.title = raw;
+    } else {
+      document.getElementById('timeLabel').textContent = `Hour ${index}`;
+    }
+  }
+
+  function renderIndex(index){
+    if (!times.length) return;
+    index = Math.max(0, Math.min(times.length - 1, index));
+    currentIndex = index;
+
+    const iso = times[index];
+    const points = dataByTime[iso] || [];
+
+    updateUIForIndex(index, points);
+    document.getElementById('hourSlider').value = index;
+
+    markerLayer.clearLayers();
+    if (heatLayer){ map.removeLayer(heatLayer); heatLayer = null; }
+
+    const showMarkers = document.getElementById('markerToggle').checked;
+    const showHeat = document.getElementById('heatToggle').checked;
+
+    if (showMarkers){
+      for (const pt of points){
+        if (pt.lat == null || pt.lon == null) continue;
+        const m = makeMarker(pt.lat, pt.lon, pt.probPct);
+        m.bindPopup(buildPopup(pt), { maxWidth: 280 });
+        markerLayer.addLayer(m);
+      }
+    }
+
+    if (showHeat){
+      const heatPts = points
+        .filter(p => (Number(p.probPct) || 0) > 0)
+        .map(p => [p.lat, p.lon, Math.sqrt(Number(p.probPct) || 0) / 10]);
+
+      if (heatPts.length){
+        heatLayer = L.heatLayer(heatPts, {
+          radius: 28, blur: 20, maxZoom: 12,
+          gradient: {
+            0.0: 'rgba(0,0,0,0)',
+            0.33: getComputedStyle(document.documentElement).getPropertyValue('--good').trim(),
+            0.66: getComputedStyle(document.documentElement).getPropertyValue('--warn').trim(),
+            1.0: getComputedStyle(document.documentElement).getPropertyValue('--bad').trim()
+          }
+        });
+        heatLayer.addTo(map);
+      }
+    }
+
+    const doFit = document.getElementById('autoFitToggle').checked;
+    if (doFit){
+      const latlngs = points.filter(p => p.lat != null && p.lon != null).map(p => L.latLng(p.lat, p.lon));
+      if (latlngs.length) map.fitBounds(L.latLngBounds(latlngs).pad(0.18));
+    }
+  }
+
+  function startPlay(){
+    document.getElementById('playBtn').textContent = '❚❚ Pause';
+    playTimer = setInterval(() => {
+      const max = times.length - 1;
+      let next = currentIndex + 1;
+      if (next > max) next = 0;
+      renderIndex(next);
+    }, 1400);
+  }
+
+  function stopPlay(){
+    document.getElementById('playBtn').textContent = '▶ Play';
+    if (playTimer){ clearInterval(playTimer); playTimer = null; }
+  }
+
+  function setupControls(){
+    document.getElementById('hourSlider').addEventListener('input', (e) => { stopPlay(); renderIndex(parseInt(e.target.value, 10)); });
+    document.getElementById('heatToggle').addEventListener('change', () => renderIndex(currentIndex));
+    document.getElementById('markerToggle').addEventListener('change', () => renderIndex(currentIndex));
+    document.getElementById('darkToggle').addEventListener('change', (e) => setBasemap(e.target.checked));
+    document.getElementById('autoFitToggle').addEventListener('change', () => renderIndex(currentIndex));
+
+    document.getElementById('fitBtn').addEventListener('click', () => {
+      const iso = times[currentIndex];
+      const points = dataByTime[iso] || [];
+      const latlngs = points.filter(p => p.lat!=null && p.lon!=null).map(p => L.latLng(p.lat, p.lon));
+      if (latlngs.length) map.fitBounds(L.latLngBounds(latlngs).pad(0.18));
+    });
+
+    document.getElementById('stepBackBtn').addEventListener('click', () => { stopPlay(); renderIndex(currentIndex - 1); });
+    document.getElementById('stepFwdBtn').addEventListener('click', () => { stopPlay(); renderIndex(currentIndex + 1); });
+
+    document.getElementById('playBtn').addEventListener('click', () => { if (playTimer) stopPlay(); else startPlay(); });
+
+    document.getElementById('hamburger').addEventListener('click', () => document.getElementById('panel').classList.toggle('collapsed'));
+
+    // Keyboard: Left/Right arrows advance time (NOT map panning)
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+
+      // Ignore if user is typing in a text field
+      const ae = document.activeElement;
+      const tag = ae ? ae.tagName : '';
+      const type = ae && ae.type ? String(ae.type).toLowerCase() : '';
+      if (tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' && ['text','search','email','password','number'].includes(type)) return;
+
+      e.preventDefault();
+      stopPlay();
+      renderIndex(currentIndex + (e.key === 'ArrowRight' ? 1 : -1));
+    }, { passive: false });
+  }
+
+  function loadData(){
+    setStatus('Loading data…');
+
+    google.script.run
+      .withSuccessHandler((payload) => {
+        if (!payload || payload.error){
+          setStatus('Error');
+          document.getElementById('updatedText').textContent = payload?.error || 'Error loading data';
+          return;
+        }
+
+        if (!payload.rows || payload.rows.length === 0){
+          setStatus('No data');
+          document.getElementById('updatedText').textContent = 'No data returned from BI Dashboard';
+          return;
+        }
+
+        document.getElementById('updatedText').textContent = formatUpdatedText(payload.updated || '');
+
+        dataByTime = {};
+        const timeSet = new Set();
+
+        for (const r of payload.rows){
+          if (!r.timeISO) continue;
+          if (!dataByTime[r.timeISO]) dataByTime[r.timeISO] = [];
+          dataByTime[r.timeISO].push(r);
+          timeSet.add(r.timeISO);
+        }
+
+        times = Array.from(timeSet).sort();
+
+        const slider = document.getElementById('hourSlider');
+        slider.min = 0;
+        slider.max = Math.max(0, times.length - 1);
+        slider.value = 0;
+
+        setStatus(`Loaded ${times.length} hours`);
+
+        let startIdx = 0;
+        for (let i=0; i<times.length; i++){
+          const pts = dataByTime[times[i]] || [];
+          const max = pts.reduce((m,p)=>Math.max(m, Number(p.probPct)||0), 0);
+          if (max > 0){ startIdx = i; break; }
+        }
+
+        renderIndex(startIdx);
+      })
+      .withFailureHandler((err) => {
+        console.error(err);
+        setStatus('Script error');
+        document.getElementById('updatedText').textContent = err?.message || 'Script error';
+      })
+      .getMapData();
+  }
+
+  initMap();
+  setupControls();
+  loadData();
+</script>
+</body>
+</html>

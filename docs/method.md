@@ -1,0 +1,54 @@
+# Scientific method
+
+Black Ice v4 estimates untreated representative surfaces. Its heat and water budgets are simplified research implementations motivated by METRo and RoadSurf. Both describe road-surface energy and mass balances and the role of subsurface heat storage. The coefficients in this repository are provisional and configurable in `blackice/model.py`. They were selected for physically interpretable ranges and synthetic sensitivity checks. Local observations are required to fit and verify them. [METRo](https://doi.org/10.1175/1520-0450%282001%29040%3C2026%3AMANMFR%3E2.0.CO%3B2) · [RoadSurf 1.1](https://doi.org/10.5194/gmd-17-4837-2024)
+
+## Temperature estimates
+
+The model updates an areal heat budget in five-minute substeps with hourly forcing. Heat fluxes in W/m² include absorbed shortwave, net longwave, wind-dependent sensible heat exchange, conduction to a substrate reservoir for roads, and the latent heat of evaporation, deposition and phase change. The bridge exchanges sensible heat with air through the deck underside and has no ground reservoir. Separate heat budgets allow a bridge to cool or warm more quickly than a ground-coupled road under the same weather. The air temperature is the cold-start temperature of both pavement and substrate. A missing required thermal field interrupts the model and restarts the thermal spin-up counter.
+
+The shortwave approximation uses location, UTC solar geometry, cloud fraction and albedo. The longwave term uses a Brutsaert-style clear-sky emissivity estimate with a cloud adjustment. It has no direct radiation measurement, bridge-specific underside radiation, shadow, local topography or downwelling radiation correction. Sensitive cases near freezing should be reviewed alongside other guidance. [NOAA solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) · [Brutsaert 1975](https://doi.org/10.1029/WR011i005p00742)
+
+| Parameter | Experimental value | Role |
+|---|---:|---|
+| Areal heat capacity | Road 240,000 and bridge 180,000 J m⁻² K⁻¹ | Controls thermal lag |
+| Road substrate heat capacity and coupling | 1,200,000 J m⁻² K⁻¹ and 9 W m⁻² K⁻¹ | Represents effective ground storage |
+| Air exchange | 5 + 4 × wind speed in m/s, W m⁻² K⁻¹ | Bridge adds 55% for underside sensible exchange |
+| Pavement emissivity and albedo | 0.95 and 0.16 | Snow above 1 mm SWE uses an albedo of 0.60 |
+| Maximum retained liquid film | 0.8 mm | Liquid above this depth is accounted as runoff. Frozen water remains in the model until melt or sublimation. |
+| Spin-up and warm reset | 12 valid thermal hours and 8 warm dry hours | Unresolved moisture can clear after sufficient modeled dry conditions above 5 °C |
+
+## Water and phase accounting
+
+The vapor budget uses the air vapor pressure and saturation at the modeled surface, with saturation over ice for cold surfaces. A bulk transfer coefficient derived from sensible heat exchange drives evaporation, condensation, deposition and sublimation. The liquid film, snow water equivalent and glaze reservoirs track mass in mm water equivalent. A 0 °C phase boundary and the latent heat of fusion limit hourly melting and refreezing. Reservoirs can persist through extended cold. The model omits salt, traffic, plowing, runoff from surrounding terrain, snow compaction and precipitation temperature.
+
+- **Residual moisture refreezing** transfers stored liquid film to ice, including liquid from melted snow or existing ice.
+- **Active icing** credits classified freezing rain or freezing drizzle when liquid freezes during that time step. For freezing fog the model credits vapor deposition when present, independently of the mass and phase of precipitation. Droplet collection has no observationally supported rate here. A cold hour with freezing weather and unresolved accretion is Unknown.
+- **Frost or vapor deposition** credits net deposition at sufficiently cold surfaces. Estimates depend strongly on humidity, modeled surface temperature and cloud cover.
+
+MRMS provides gauge-adjusted precipitation mass, not observed wet pavement. METAR gives local air forcing and phase proxies. NDFD QPF totals are apportioned over their documented intervals and combined with NDFD weather type. Mixed or absent phase remains unresolved. For positive MRMS QPE, same-station METAR/SPECI evidence in the hourly accumulation window (start exclusive, end inclusive) can rule out a single known phase. A competing phase leaves the hourly amount unallocated and records the report times. Unsupported NDFD weather types also prevent phase assignment. The actual transition time is unresolved. Known totals with unresolved phase are recorded separately from water that enters the reservoirs. AWC reports are fetched in small station groups, checked against raw thermodynamics and selected for usable thermal fields before proximity and report age. NDFD ice and snow accumulations are retained as contextual fields, and a disagreement between hourly phase and nonzero ice guidance is flagged. PoP is included as context and never enters the moisture budget. During the live cycle, observations are replayed from a saved checkpoint 22 hours back so preliminary products can be replaced. Forecast state is kept out of the observation checkpoint. Unknown precipitation or a missing thermodynamic hour marks moisture history uncertain.
+
+## Glaze index and time semantics
+
+The glaze-ice index is the rounded glaze mass divided by a 0.30 mm reference and multiplied by 100, capped at 100. The reference and cutoffs are heuristic. Minimal is 0, Low is 1–34, Moderate is 35–64, and High is 65–100. Unknown is serialized as `null`. A positive signal can retain an index in incomplete data with Low confidence and flags. A zero signal with unresolved wetness, modeled snow above the provisional display threshold, or missing inputs becomes Unknown. A separate snow indicator at 0.1 mm modeled SWE or more means snow and compacted-snow roadway hazard remains unassessed at any glaze index. The SWE indicator is a visibility threshold, with no traction calibration.
+
+UTC `interval_start` denotes the start of hourly forcing and `state_time` denotes the state at interval end. Display dates and times include CST or CDT at both ends. Positive glaze samples define possible icing windows, including brief or low-index signals. An onset bracket requires a zero sample immediately before a positive sample. Glaze may already be present if the first sample is positive or the first positive sample follows missing data. A peak is the first maximum and its contiguous plateau. A dissipation bracket requires a subsequent zero sample. An unknown sample or the end of the horizon leaves dissipation unresolved. These are sample intervals with hourly and input uncertainty, and should be interpreted as guidance for timing.
+
+## Coverage and publication
+
+Each point reports forecast thermal, precipitation and scored hours by 24-hour window for both surfaces. Antecedent summaries include usable and suspect thermal counts, consecutive usable hours immediately before the forecast, precipitation completeness and freshest usable observation. The publication includes station-level METAR coverage, NDFD issuance and field interval provenance, MRMS product/URL and availability flags.
+
+- **Coverage review available** means each point and forecast window has at least 18 of 24 thermal, precipitation and scored hours on both surfaces, the antecedent and source checks pass, and regional near-term coverage passes. The 75% threshold tolerates isolated missing samples while exposing meaningful gaps over a day.
+- **Degraded** means one or more point, window, source, or spin-up criteria failed. A 12-hour antecedent requirement uses the model's existing thermal spin-up minimum. Consecutive thermals and usable precipitation are counted separately.
+- **Abstain** applies when fewer than 15 of 30 locations have at least 12 scored hours out of the first 24 on either surface. Partial local estimates remain visible with explicit regional abstention. Unknown values remain unknown. Failure to acquire any valid NDFD issuance rejects the update and retains the prior publication.
+
+These are conservative display and availability rules for experimental review, not thresholds derived from observed impacts. The surface budget includes initial and final storage, allocated and unresolved precipitation, signed vapor transfer, liquid runoff, external heat, phase-change energy and numerical closure residuals. The energy accounting uses the existing model terms; precipitation enthalpy, treatment and snow compaction are still omitted.
+
+## Machine-readable publication
+
+Schema 2 of `forecast.json` includes model and configuration versions, generation time, units, forecast readiness, source provenance and station-hour coverage. Each of the 30 points includes original coordinates, NDFD URL and issuance time, 22 hours of antecedent evidence and 72 interval/start-end forecast rows. Per-surface output carries the glaze index, temperature, liquid/snow/ice estimates, dominant mechanism, confidence reasons, snow status and budget. Per-surface `episodes` records onset status, first/last positive sample, peak interval and ending status. NDFD fields retain input interval start/end, native value and apportioned fraction for accumulated quantities. State and QPE caches remain short-lived workflow artifacts.
+
+## As-issued archive
+
+After Pages confirms deployment, the archive job extracts the same `forecast.json` from the Pages artifact. The compressed cycle bundle includes those exact bytes and a manifest with generation and deployment times, valid-time bounds, model/configuration versions, commit, workflow run and SHA-256 digest. The forecast preserves the input intervals, NDFD issue times, MRMS/METAR provenance and coverage and uncertainty for each point and surface.
+
+Each cycle is stored as a write-once GitHub Actions artifact for up to 90 days, subject to repository retention. The job also appends that bundle to one GitHub Release draft per UTC month and publishes a completed month as a prerelease when a later month is ingested. Curated monthly releases avoid growing the source Git history and keep each release under GitHub's 1,000-asset limit at an hourly cadence. The workflow rejects replacement of an archived cycle with a different digest. Repository-level immutable releases, when enabled by an administrator, additionally lock the published monthly assets. Pending reviews, failed deployments and local reconstructions never enter this production collection.

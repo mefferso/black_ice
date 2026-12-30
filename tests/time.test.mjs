@@ -1,0 +1,24 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatTime, formatInterval, isStale } from '../site/time.mjs';
+
+test('New Year rolls over at midnight Central across UTC dates', () => {
+  assert.match(formatTime('2026-01-01T05:00:00Z'), /Dec 31, 2025.*11:00 PM CST/);
+  assert.match(formatTime('2026-01-01T06:00:00Z'), /Jan 1, 2026.*12:00 AM CST/);
+});
+test('Daylight Saving changes skip and distinguish local hours', () => {
+  assert.match(formatTime('2025-03-09T07:00:00Z'), /1:00 AM CST/);
+  assert.match(formatTime('2025-03-09T08:00:00Z'), /3:00 AM CDT/);
+  assert.match(formatTime('2025-11-02T06:00:00Z'), /1:00 AM CDT/);
+  assert.match(formatTime('2025-11-02T07:00:00Z'), /1:00 AM CST/);
+});
+test('stale threshold uses elapsed UTC time', () => {
+  const forecast = {generated_at: '2025-11-02T05:00:00Z', stale_after_hours: 3};
+  assert.equal(isStale(forecast, Date.parse('2025-11-02T08:00:00Z')), false);
+  assert.equal(isStale(forecast, Date.parse('2025-11-02T08:01:00Z')), true);
+});
+
+test('Forcing interval keeps both zones across the repeated hour', () => {
+  assert.match(formatInterval('2025-11-02T06:00:00Z', '2025-11-02T07:00:00Z'),
+    /1:00 AM CDT.*1:00 AM CST/);
+});
