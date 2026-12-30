@@ -1,4 +1,4 @@
-import { formatTime, formatInterval, isStale, icingSignals, icingSignal, precipitationEvidence } from './time.mjs';
+import { formatTime, formatInterval, isStale, icingSignals, icingSignal, precipitationEvidence, isPrecipitationOnly } from './time.mjs';
 
 const $ = id => document.getElementById(id);
 const show = (value, precision = 0) => Number.isFinite(value) ? value.toFixed(precision) : '—';
@@ -37,17 +37,13 @@ function setupMap() {
 
 function setFreshness() {
   const stale = isStale(forecast, Date.now());
-  const issue = formatTime(forecast.generated_at);
-  const missing = forecast.points.filter(point => !point.ndfd_issued).length;
   const nowCovered = Date.now() < Date.parse(forecast.points[0].hours.at(-1).state_time);
-  const status = !nowCovered ? 'Expired forecast · Historical display' :
-    stale ? 'Stale forecast · Last available cycle' : 'Latest available cycle';
-  const readiness = forecast.readiness;
-  const coverage = {abstain: 'Insufficient regional coverage · Withhold area-wide timing',
-    degraded: 'Degraded coverage', review_coverage: 'Coverage review available'}[readiness.status];
-  $('notice').textContent = ['Experimental · Unvalidated research guidance', status, coverage, 'Generated ' + issue,
-    ...(missing ? [`NDFD unavailable at ${missing} of ${forecast.points.length} points`] : []),
-    ...readiness.reasons].join(' · ');
+  const status = !nowCovered ? 'Expired' : stale ? 'Stale' : null;
+  const coverage = forecast.readiness.status === 'abstain' ? 'Insufficient regional data' :
+    forecast.readiness.status === 'degraded' ? 'Partial coverage' : null;
+  $('notice').textContent = ['Updated ' + formatTime(forecast.generated_at), status, coverage]
+    .filter(Boolean).join(' · ');
+  $('notice').title = forecast.readiness.reasons.join(' · ');
 }
 
 function drawMarkers() {
@@ -97,8 +93,8 @@ function drawDetails(point, row) {
   const evidence = precipitationEvidence(point, hour);
   const amount = ({total, missing}) => `${show(total, 2)} mm${missing ? ` known · ${missing} missing hours` : ''}`;
   element('p', `Prior ${point.antecedent?.length || 0} h MRMS: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
-  if (evidence.dryInputs) element('p', 'No precipitation in these tracked inputs. Dew/frost can form from atmospheric moisture; older residual moisture is not ruled out.', parent);
-  if (risk.index > 0) element('p', 'Modeled mechanism, not verified icing or calibrated severity. Liquid refreezing can include dew or melted frost.', parent).className = 'muted';
+  if (evidence.dryInputs) element('p', 'No precipitation in tracked inputs; older residual moisture is not ruled out.', parent);
+  if (risk.index > 0) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
   element('p', risk.drivers.join(' · '), parent);
   if (risk.flags.length) element('p', risk.flags.join(' · '), parent).className = 'muted';
   element('p', point.ndfd_issued ? 'NDFD issued ' + formatTime(point.ndfd_issued) : 'NDFD issue unavailable', parent)
@@ -152,7 +148,7 @@ function drawSummary() {
   const count = key => signals.filter(({risk}) => icingSignal(risk) === icingSignals[key]).length;
   const unknown = points.filter(({risk}) => !Number.isFinite(risk.index)).length;
   const snow = points.filter(({risk}) => risk.snow_status === 'unassessed');
-  $('summary').textContent = `${count('frost')} frost/deposition · ${count('refreeze')} refreezing · ${count('active')} active icing${count('unspecified') ? ' · ' + count('unspecified') + ' unclassified' : ''} · ${unknown} unknown · ${snow.length} unassessed snow`;
+  $('summary').textContent = `${count('refreeze')} refreezing · ${count('active')} active icing${count('unspecified') ? ' · ' + count('unspecified') + ' unclassified' : ''} · ${unknown} unknown · ${snow.length} unassessed snow`;
   $('elevated').replaceChildren();
   const listed = [...signals, ...snow.filter(entry => !signals.includes(entry))];
   for (const {point, i, risk} of listed) {
@@ -317,7 +313,7 @@ async function refresh() {
     const response = await fetch('./forecast.json', {cache: 'no-cache'});
     if (!response.ok) throw new Error('Forecast unavailable');
     const candidate = await response.json();
-    if (candidate.schema !== 2 || candidate.points.length !== 30 ||
+    if (candidate.schema !== 2 || !isPrecipitationOnly(candidate) || candidate.points.length !== 30 ||
         candidate.points.some(point => point.hours.length !== 72)) throw new Error('Invalid forecast dataset');
     if (forecast && candidate.generated_at <= forecast.generated_at) return;
     const chosenTime = forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
@@ -342,7 +338,7 @@ async function refresh() {
     setFreshness();
   } catch (error) {
     if (forecast) setFreshness();
-    else $('notice').textContent = 'Experimental · Unvalidated research guidance · Forecast unavailable';
+    else $('notice').textContent = 'Forecast unavailable';
     console.warn(error.message);
   }
 }
