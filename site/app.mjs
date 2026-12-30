@@ -18,11 +18,18 @@ function element(tag, text, parent) {
 function setupMap() {
   if (!window.L) return;
   map = L.map('map', {scrollWheelZoom: false, keyboard: false}).setView([30.3, -90.3], 8);
-  light = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '© OpenStreetMap contributors, © CARTO', maxZoom: 19,
-  }).addTo(map);
-  dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '© OpenStreetMap contributors, © CARTO', maxZoom: 19,
+  const tiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const options = {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a>',
+    maxZoom: 19,
+  };
+  light = L.tileLayer(tiles, options).addTo(map);
+  // Reuse the same key-free tiles in dark mode; transform only the basemap,
+  // never the forecast markers or legend.
+  dark = L.tileLayer(tiles, options);
+  dark.on('add', () => {
+    const container = dark.getContainer();
+    if (container) container.style.filter = 'invert(100%) hue-rotate(180deg) brightness(90%) contrast(90%)';
   });
   L.control.layers({'Light map': light, 'Dark map': dark}).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
