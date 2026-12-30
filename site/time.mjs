@@ -11,3 +11,37 @@ export const isStale = (publication, now) => now - Date.parse(publication.genera
 // Keep both date and zone at boundaries, including the repeated fall-back hour.
 export const formatInterval = (start, end) => start === end ? formatTime(end)
   : formatTime(start) + ' – ' + formatTime(end);
+
+/** Display mechanism, never calibrated hazard severity. Labels identify the dominant
+ * modeled reservoir, not a verified road condition or exclusive water source. */
+export const icingSignals = {
+  none: {symbol: '0', label: 'No modeled ice signal', color: '#dce7ee'},
+  frost: {symbol: 'F', label: 'Frost / deposition dominant', color: '#b5d8ed'},
+  refreeze: {symbol: 'R', label: 'Liquid refreezing dominant', color: '#efb75b'},
+  active: {symbol: 'A', label: 'Active icing dominant', color: '#d8b3e4'},
+  unspecified: {symbol: 'I', label: 'Ice mechanism unresolved', color: '#ced5e1'},
+  unknown: {symbol: '—', label: 'Unknown / incomplete inputs', color: '#b6b0c8'},
+};
+
+export function icingSignal(risk) {
+  if (!Number.isFinite(risk.index)) return icingSignals.unknown;
+  if (risk.index <= 0) return icingSignals.none;
+  return ({
+    'Frost or vapor deposition': icingSignals.frost,
+    'Residual moisture refreezing': icingSignals.refreeze,
+    'Active icing': icingSignals.active,
+  })[risk.mechanism] || icingSignals.unspecified;
+}
+
+/** Amounts known to the model, not a claim that the pavement was dry. */
+export function precipitationEvidence(point, hour) {
+  const summarize = rows => rows.reduce((out, r) => {
+    if (Number.isFinite(r.qpf_mm)) out.total += r.qpf_mm;
+    else out.missing++;
+    return out;
+  }, {total: 0, missing: 0});
+  const antecedent = summarize(point.antecedent || []);
+  const forecast = summarize(point.hours.slice(0, hour + 1));
+  return {antecedent, forecast, dryInputs: Boolean(point.antecedent?.length) &&
+    !antecedent.missing && !forecast.missing && antecedent.total === 0 && forecast.total === 0};
+}

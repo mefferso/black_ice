@@ -1,4 +1,4 @@
-import { formatTime, formatInterval, isStale, categories } from './time.mjs';
+import { formatTime, formatInterval, isStale, icingSignals, icingSignal, precipitationEvidence } from './time.mjs';
 
 const $ = id => document.getElementById(id);
 const show = (value, precision = 0) => Number.isFinite(value) ? value.toFixed(precision) : '—';
@@ -55,13 +55,14 @@ function drawMarkers() {
   markerLayer.clearLayers();
   forecast.points.forEach((point, index) => {
     const risk = point.hours[hour][surface];
-    const node = element('span', show(risk.index));
-    node.className = `marker ${risk.category.toLowerCase()} ${index === selected ? 'selected' : ''}`;
-    node.style.backgroundColor = categories[risk.category];
+    const signal = icingSignal(risk);
+    const node = element('span', signal.symbol);
+    node.className = `marker ${index === selected ? 'selected' : ''}`;
+    node.style.backgroundColor = signal.color;
     node.style.height = node.style.width = '25px';
     const snow = risk.snow_status === 'unassessed';
     if (snow) element('span', 'S', node).className = 'snow-badge';
-    const title = `${point.name} · Glaze ${risk.category}${snow ? ' · Snow hazard unassessed' : ''}`;
+    const title = `${point.name} · ${signal.label}${risk.confidence === 'Low' ? ' · Low confidence' : ''}${snow ? ' · Snow hazard unassessed' : ''}`;
     L.marker([point.lat, point.lon], {
       icon: L.divIcon({html: node, className: '', iconSize: [25, 25], iconAnchor: [12, 12]}),
       title, alt: title, zIndexOffset: index === selected ? 1000 : 0,
@@ -73,8 +74,9 @@ function drawDetails(point, row) {
   const parent = $('hour-detail');
   parent.replaceChildren();
   const risk = row[surface];
-  const header = element('h3', `Glaze ${risk.category} · Index ${show(risk.index)}`, parent);
-  header.style.borderLeft = `.28rem solid ${categories[risk.category]}`;
+  const signal = icingSignal(risk);
+  const header = element('h3', signal.label, parent);
+  header.style.borderLeft = `.28rem solid ${signal.color}`;
   header.style.paddingLeft = '.45rem';
   if (risk.snow_status === 'unassessed') {
     element('p', 'Modeled snow present · Snow and compacted-snow roadway hazards unassessed', parent)
@@ -84,14 +86,19 @@ function drawDetails(point, row) {
   values.className = 'key-value';
   for (const [label, value] of [
     ['Estimated surface', show(fahrenheit(risk.pavement_c)) + ' °F'], ['Forecast air', show(fahrenheit(row.air_c)) + ' °F'],
-    ['Liquid film', show(risk.liquid_mm, 2) + ' mm'], ['Glaze', show(risk.ice_mm, 2) + ' mm'],
+    ['Forecast dewpoint', show(fahrenheit(row.dew_c)) + ' °F'], ['Hourly QPF', show(row.qpf_mm, 2) + ' mm'],
+    ['Liquid film (modeled)', show(risk.liquid_mm, 2) + ' mm'], ['Total modeled frozen water', show(risk.ice_mm, 2) + ' mm'],
     ['Snow water equivalent', show(risk.snow_swe_mm, 2) + ' mm'], ['Confidence', risk.confidence],
   ]) {
     const group = element('div', undefined, values);
     element('dt', label, group);
     element('dd', value, group);
   }
-  if (risk.mechanism) element('p', risk.mechanism, parent);
+  const evidence = precipitationEvidence(point, hour);
+  const amount = ({total, missing}) => `${show(total, 2)} mm${missing ? ` known · ${missing} missing hours` : ''}`;
+  element('p', `Prior ${point.antecedent?.length || 0} h MRMS: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
+  if (evidence.dryInputs) element('p', 'No precipitation in these tracked inputs. Dew/frost can form from atmospheric moisture; older residual moisture is not ruled out.', parent);
+  if (risk.index > 0) element('p', 'Modeled mechanism, not verified icing or calibrated severity. Liquid refreezing can include dew or melted frost.', parent).className = 'muted';
   element('p', risk.drivers.join(' · '), parent);
   if (risk.flags.length) element('p', risk.flags.join(' · '), parent).className = 'muted';
   element('p', point.ndfd_issued ? 'NDFD issued ' + formatTime(point.ndfd_issued) : 'NDFD issue unavailable', parent)
@@ -106,7 +113,7 @@ function drawDetails(point, row) {
 
   const episodes = $('episodes');
   episodes.replaceChildren();
-  element('h3', 'Possible glaze timing', episodes);
+  element('h3', 'Possible frozen-surface timing', episodes);
   const windows = point.episodes[surface];
   const missing = point.hours.filter(entry => entry[surface].index === null).length;
   if (missing) element('p', `${missing} unknown hours · Gaps may conceal onset or dissipation`, episodes)
@@ -114,40 +121,44 @@ function drawDetails(point, row) {
   if (forecast.readiness.status === 'abstain') {
     element('p', 'Insufficient regional coverage. Treat these location windows as partial evidence.', episodes);
   }
-  if (!windows.length) element('p', 'No positive glaze window identified in available estimates', episodes);
+  if (!windows.length) element('p', 'No positive modeled ice window in available estimates (not an all-clear)', episodes);
   for (const window of windows) {
     const group = element('div', undefined, episodes);
     group.className = 'episode';
     const onset = window.onset_status === 'bracketed'
       ? 'Possible onset within ' + formatInterval(window.onset_after, window.onset_by)
       : window.onset_status === 'first_sample'
-        ? 'Glaze could already be present · First modeled signal by ' + formatTime(window.onset_by)
-        : 'Onset unknown across data gap · Glaze could already be present by ' + formatTime(window.onset_by);
+        ? 'Frozen water could already be present · First modeled signal by ' + formatTime(window.onset_by)
+        : 'Onset unknown across data gap · Frozen water could already be present by ' + formatTime(window.onset_by);
     const ending = window.ending_status === 'bracketed'
       ? 'Potential dissipation within ' + formatInterval(window.last_positive, window.ending_by)
       : window.ending_status === 'gap'
         ? 'Dissipation unresolved across data gap'
-        : 'Glaze could persist beyond the forecast';
+        : 'Frozen water could persist beyond the forecast';
     element('p', onset, group);
     element('p', 'Positive samples ' + formatInterval(window.onset_by, window.last_positive), group);
-    element('p', `Peak concern ${window.peak_index}/100 · ${formatInterval(window.peak_start, window.peak_end)}`, group);
+    const samples = point.hours.filter(r => Date.parse(r.state_time) >= Date.parse(window.onset_by) && Date.parse(r.state_time) <= Date.parse(window.last_positive)).filter(r => r[surface].index > 0);
+    const mechanisms = [...new Set(samples.map(r => icingSignal(r[surface]).label))];
+    if (mechanisms.length) element('p', 'Modeled during window: ' + mechanisms.join(' · '), group);
+    const masses = samples.map(r => r[surface].ice_mm).filter(Number.isFinite);
+    if (masses.length) element('p', `Peak modeled frozen water ${show(Math.max(...masses), 3)} mm water equivalent`, group);
     element('p', ending, group);
   }
 }
 
 function drawSummary() {
   const points = forecast.points.map((point, i) => ({point, i, risk: point.hours[hour][surface]}));
-  const elevated = points.filter(({risk}) => ['Moderate', 'High'].includes(risk.category))
-    .sort((left, right) => right.risk.index - left.risk.index);
-  const unknown = points.filter(({risk}) => risk.index === null).length;
+  const signals = points.filter(({risk}) => risk.index > 0);
+  const count = key => signals.filter(({risk}) => icingSignal(risk) === icingSignals[key]).length;
+  const unknown = points.filter(({risk}) => !Number.isFinite(risk.index)).length;
   const snow = points.filter(({risk}) => risk.snow_status === 'unassessed');
-  $('summary').textContent = `${elevated.length} of ${points.length} points with Moderate or High glaze · ${unknown} unknown glaze · ${snow.length} with unassessed snow hazard`;
+  $('summary').textContent = `${count('frost')} frost/deposition · ${count('refreeze')} refreezing · ${count('active')} active icing${count('unspecified') ? ' · ' + count('unspecified') + ' unclassified' : ''} · ${unknown} unknown · ${snow.length} unassessed snow`;
   $('elevated').replaceChildren();
-  const listed = [...elevated, ...snow.filter(entry => !elevated.includes(entry))];
+  const listed = [...signals, ...snow.filter(entry => !signals.includes(entry))];
   for (const {point, i, risk} of listed) {
     const item = element('li', undefined, $('elevated'));
     const snowText = risk.snow_status === 'unassessed' ? ' · Snow hazard unassessed' : '';
-    element('button', `${point.name} · Glaze ${risk.category} ${show(risk.index)}${snowText}`, item)
+    element('button', `${point.name} · ${icingSignal(risk).label}${snowText}`, item)
       .onclick = () => choosePoint(i);
   }
 }
@@ -195,10 +206,9 @@ function plot(canvas, series, min, max) {
 function drawPlots(rows) {
   const colors = ['#1478a5', '#9c411e', '#6245a7'];
   const series = [
-    ['Glaze-ice index', ['Index'], [rows.map(row => row[surface].index)], 0, 100],
     ['Temperature (°F)', ['Air', 'Estimated surface'], [rows.map(row => fahrenheit(row.air_c)),
       rows.map(row => fahrenheit(row[surface].pavement_c))], 32, 32],
-    ['Surface water (mm)', ['Liquid', 'Glaze', 'Snow SWE'], ['liquid_mm', 'ice_mm', 'snow_swe_mm']
+    ['Surface water (mm)', ['Liquid', 'Total frozen water', 'Snow SWE'], ['liquid_mm', 'ice_mm', 'snow_swe_mm']
       .map(key => rows.map(row => row[surface][key])), 0, 0.1],
   ];
   const parent = $('plots');
@@ -226,7 +236,7 @@ function drawTable(rows) {
   for (const row of rows) {
     const tr = element('tr', undefined, parent);
     const risk = row[surface];
-    for (const value of [formatInterval(row.interval_start, row.state_time), show(risk.index),
+    for (const value of [formatInterval(row.interval_start, row.state_time), icingSignal(risk).label, show(risk.index),
       show(fahrenheit(row.air_c)), show(fahrenheit(risk.pavement_c)),
       show(risk.liquid_mm, 2), show(risk.ice_mm, 2), show(risk.snow_swe_mm, 2),
       risk.snow_status === 'unassessed' ? 'Unassessed' : risk.snow_status === 'unknown' ? 'Unknown' : '—']) element('td', value, tr);
@@ -293,12 +303,12 @@ document.addEventListener('keydown', event => {
 window.addEventListener('resize', () => forecast && drawPlots(forecast.points[selected].hours));
 
 setupMap();
-for (const [label, color] of Object.entries(categories)) {
+for (const {label, color, symbol} of Object.values(icingSignals)) {
   const item = element('li', undefined, $('legend'));
   const dot = element('span', undefined, item);
   dot.className = 'dot';
   dot.style.backgroundColor = color;
-  item.append(label);
+  item.append(`${symbol} · ${label}`);
 }
 
 element('li', 'S · Modeled snow hazard unassessed', $('legend')).className = 'snow-notice';
