@@ -184,7 +184,9 @@ class AuditModel(unittest.TestCase):
     def test_06_accumulation_then_thaw_and_mass_energy_closure(self):
         initial = established(-7, active=5)
         state, frozen = step(initial, forcing(-5, -5, cloud=1, qpf=2, phase="active"))
-        self.assertGreater(frozen["ice_mm"], 7)
+        self.assertGreater(frozen["ice_mm"], 6.9)
+        self.assertLessEqual(frozen["ice_mm"], 7.0)
+        self.assertEqual(frozen["budget"]["allocated_precip_mm"], 2)
         self.assertEqual(frozen["index"], 100)
         self.assert_budget(frozen)
         for hour in range(1, 6):
@@ -205,10 +207,10 @@ class AuditModel(unittest.TestCase):
         self.assertAlmostEqual(result["budget"]["energy_residual_j_m2"], 0, places=6)
 
     def test_09_nonzero_low_glaze_does_not_displace_snow_status(self):
-        # Audit values for KBTR Jan 21 12–13Z: 4.112 SWE and bridge index 8.
+        # Preserve the separate snow indicator in the presence of real precipitation-derived glaze.
         settings = replace(Settings(), initial_thermal_hours=1)
         from blackice.model import assess
-        item = assess(established(-3.52, snow=4.112, frost=.024), forcing(-3, -4), settings)
+        item = assess(established(-3.52, snow=4.112, refreezing=.024), forcing(-3, -4), settings)
         self.assertEqual((item["category"], item["index"], item["snow_status"]), ("Low", 8, "unassessed"))
 
 
@@ -235,7 +237,7 @@ class AuditPublication(unittest.TestCase):
             point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent)
             point["completeness"] = completeness(point)
             points.append(point)
-        return dict(schema=SCHEMA, generated_at=NIGHT.isoformat(), research_guidance=True,
+        return dict(schema=SCHEMA, icing_scope="precipitation_only", generated_at=NIGHT.isoformat(), research_guidance=True,
                     points=points, readiness=readiness(points))
 
     def test_08_zero_and_one_scored_are_explicit_abstentions(self):

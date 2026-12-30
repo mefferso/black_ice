@@ -15,7 +15,7 @@ h3 {font-size:.93rem}
 .product {display:grid; gap:.35rem; text-align:right; flex-shrink:0}
 .product a {color:#d0ebfb; font-size:.85rem}
 main,footer {margin:auto; max-width:1480px; padding:1rem 1.25rem}
-.notice {background:#fff1d0; color:#513a14; border:1px solid #ead4a3; border-radius:8px; padding:.75rem 1rem; margin-bottom:1rem; font-size:.9rem}
+.cycle {font-size:.76rem;color:#c0dbed;margin-top:.25rem;line-height:1.35}
 .workspace {display:grid; grid-template-columns:minmax(0,2.3fr) minmax(280px,1fr); gap:1rem; align-items:start}
 aside {display:grid; gap:1rem}
 .map-panel,.details {border:1px solid var(--line); border-radius:12px; background:var(--paper); overflow:hidden}
