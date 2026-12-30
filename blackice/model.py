@@ -29,11 +29,11 @@ class Settings:
     pavement_emissivity: float = 0.95
     ground_capacity: float = 1_200_000
     film_capacity_mm: float = 0.8
-    glaze_capacity_mm: float = 5.0
     glaze_high_reference_mm: float = 0.30
     moderate_index: int = 35
     high_index: int = 65
     initial_thermal_hours: int = 12
+    snow_notice_swe_mm: float = 0.1
 
 
 @dataclass
@@ -73,7 +73,8 @@ def sunlight(when, lat, lon, cloud):
 def unknown(forcing, reason):
     return dict(index=None, category="Unknown", pavement_c=None, liquid_mm=None,
                 ice_mm=None, snow_swe_mm=None, mechanism=None, confidence="Unavailable",
-                flags=list(dict.fromkeys([*forcing["flags"], reason])), drivers=[reason])
+                flags=list(dict.fromkeys([*forcing["flags"], reason])), drivers=[reason],
+                snow_status="unknown", budget=None, uncertainty=["thermal_forcing"])
 
 
 def assess(state, forcing, config):
@@ -82,14 +83,23 @@ def assess(state, forcing, config):
     ice = sum(reservoirs.values())
     index = min(100, round(100 * ice / config.glaze_high_reference_mm))
     flags = list(forcing["flags"])
-    if state.snow >= 0.1:
+    if state.snow >= config.snow_notice_swe_mm:
         flags.append("Snow is present in the model but snow and compacted-snow traction are outside this glaze index")
     if state.moisture_uncertain:
         flags.append("Antecedent moisture or ice is uncertain")
     if state.thermal_hours < config.initial_thermal_hours:
         flags.append("Thermal spin-up incomplete")
-    incomplete = (forcing["qpf_mm"] is None or forcing["phase"] is None
-                  or state.snow >= 0.1 or state.moisture_uncertain or state.thermal_hours < config.initial_thermal_hours)
+    uncertainty = []
+    for condition, code in (
+        (forcing["qpf_mm"] is None, "precipitation_amount"),
+        (forcing["phase"] is None, "precipitation_phase"),
+        (state.snow >= config.snow_notice_swe_mm, "snow_outside_index"),
+        (state.moisture_uncertain, "antecedent_moisture"),
+        (state.thermal_hours < config.initial_thermal_hours, "thermal_spinup"),
+    ):
+        if condition:
+            uncertainty.append(code)
+    incomplete = bool(uncertainty)
     if incomplete and index == 0:
         index = None
     category = ("Unknown" if index is None else "High" if index >= config.high_index
@@ -112,7 +122,12 @@ def assess(state, forcing, config):
                 snow_swe_mm=round(state.snow, 3),
                 mechanism=max(reservoirs, key=reservoirs.get) if ice >= 0.001 else None,
                 confidence="Unavailable" if index is None else "Low" if incomplete or flags else "Limited",
-                flags=list(dict.fromkeys(flags)), drivers=drivers)
+                flags=list(dict.fromkeys(flags)), drivers=drivers, uncertainty=uncertainty,
+                snow_status="unassessed" if state.snow >= config.snow_notice_swe_mm else "below_indicator")
+
+
+def stored_water(state):
+    return state.liquid + state.snow + state.refreezing + state.active + state.frost
 
 
 def advance(state, forcing, when, location, surface, config=Settings()):
@@ -135,7 +150,11 @@ def advance(state, forcing, when, location, surface, config=Settings()):
     wind_exchange = 5 + 4 * wind
     shortwave = sunlight(when.replace(minute=30), location["lat"], location["lon"], cloud)
     albedo = 0.6 if state.snow > 1 else config.albedo
-    step_precip = (amount or 0) * STEP / 3600
+    allocated = (amount or 0) if phase in ("snow", "rain", "active") else 0
+    step_precip = allocated * STEP / 3600
+    initial_mass = stored_water(state)
+    initial_energy = surface.heat_capacity * state.pavement + config.ground_capacity * state.substrate
+    vapor_total = runoff = forcing_energy = phase_energy = 0
 
     for _ in range(3600 // STEP):
         glaze = state.active + state.frost + state.refreezing
@@ -146,12 +165,15 @@ def advance(state, forcing, when, location, surface, config=Settings()):
         latent_heat = SUBLIMATION if cold else VAPORIZATION
         if vapor < 0:
             vapor = max(vapor, -(state.liquid + glaze + state.snow))
+        vapor_total += vapor
         net = ((1 - albedo) * shortwave
                + config.pavement_emissivity * (down_longwave - SIGMA * (state.pavement + 273.15)**4)
                + wind_exchange * (1 + surface.underside) * (air - state.pavement)
                + surface.coupling * (state.substrate - state.pavement))
-        state.substrate += surface.coupling * (state.pavement - state.substrate) * STEP / config.ground_capacity
+        ground_flow = surface.coupling * (state.substrate - state.pavement) * STEP
+        state.substrate -= ground_flow / config.ground_capacity
         energy = net * STEP + vapor * latent_heat
+        forcing_energy += energy - ground_flow
         trial = state.pavement + energy / surface.heat_capacity
 
         active_liquid = 0
@@ -159,13 +181,12 @@ def advance(state, forcing, when, location, surface, config=Settings()):
             state.snow += step_precip
         elif phase == "active":
             active_liquid = step_precip
-            # Freezing fog/drizzle may occur with no measurable NDFD QPF. Only fog
-            # with simultaneous modeled vapor deposition adds a mass-based signal.
-            if forcing.get("freezing_fog") and cold and vapor > 0:
-                state.active += vapor
-                vapor = 0
         elif phase == "rain":
             state.liquid += step_precip
+        if forcing.get("freezing_fog") and cold and vapor > 0:
+            # Only vapor exchange is modeled. Fog does not classify precipitation mass.
+            state.active += vapor
+            vapor = 0
         if vapor > 0:
             if cold:
                 state.frost += vapor
@@ -185,6 +206,7 @@ def advance(state, forcing, when, location, surface, config=Settings()):
             state.refreezing += freeze - active_frozen
             state.liquid += active_liquid - freeze
             trial += freeze * FUSION / surface.heat_capacity
+            phase_energy += freeze * FUSION
         else:
             state.liquid += active_liquid
             for key in ("frost", "active", "refreezing", "snow"):
@@ -192,22 +214,32 @@ def advance(state, forcing, when, location, surface, config=Settings()):
                 setattr(state, key, getattr(state, key) - melt)
                 state.liquid += melt
                 trial = max(0, trial - melt * FUSION / surface.heat_capacity)
+                phase_energy -= melt * FUSION
         state.pavement = trial
-        state.liquid = min(config.film_capacity_mm, state.liquid)
-        total_glaze = state.frost + state.refreezing + state.active
-        if total_glaze > config.glaze_capacity_mm:
-            for key in ("frost", "refreezing", "active"):
-                setattr(state, key, getattr(state, key) * config.glaze_capacity_mm / total_glaze)
+        drainage = max(0, state.liquid - config.film_capacity_mm)
+        state.liquid -= drainage
+        runoff += drainage
 
     state.thermal_hours += 1
     # Explicit conditional reset of an unknown initial film after sustained warm drying.
-    warm_dry = (amount == 0 and phase == "none" and state.pavement > 5
+    warm_dry = (amount == 0 and phase == "none" and not forcing.get("freezing_fog") and state.pavement > 5
                 and state.liquid + state.snow + state.frost + state.refreezing + state.active < 0.001)
     state.warm_dry_hours = state.warm_dry_hours + 1 if warm_dry else 0
     if state.warm_dry_hours >= 8:
         state.moisture_uncertain = False
     result = assess(state, forcing, config)
-    if phase == "active" and result["index"] in (None, 0) and state.pavement < 0.5:
+    final_mass = stored_water(state)
+    final_energy = surface.heat_capacity * state.pavement + config.ground_capacity * state.substrate
+    result["budget"] = dict(initial_water_mm=initial_mass, final_water_mm=final_mass,
+                            allocated_precip_mm=allocated,
+                            unresolved_precip_mm=None if amount is None else max(0, amount - allocated),
+                            vapor_exchange_mm=vapor_total, liquid_runoff_mm=runoff,
+                            mass_residual_mm=final_mass - initial_mass - allocated - vapor_total + runoff,
+                            external_energy_j_m2=forcing_energy, phase_energy_j_m2=phase_energy,
+                            energy_residual_j_m2=final_energy - initial_energy - forcing_energy - phase_energy)
+    if ((phase == "active" or forcing.get("freezing_fog"))
+            and result["index"] in (None, 0) and state.pavement < 0.5):
         result["flags"].append("Freezing weather indicated with unresolved accretion")
+        result["uncertainty"].append("accretion_unresolved")
         result["index"], result["category"], result["confidence"] = None, "Unknown", "Unavailable"
     return state, result

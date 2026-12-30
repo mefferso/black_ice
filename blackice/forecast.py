@@ -10,14 +10,14 @@ import sys
 
 from .model import State, Settings, SURFACES, advance
 from .sources import (
-    HOUR, LOCATIONS, METAR_URL, atomic_json, get_grid, metar_reports,
+    HOUR, LOCATIONS, METAR_ENDPOINT, THERMAL_FIELDS, atomic_json, get_grid, metar_reports, metar_station_coverage,
     ndfd_hours, observations, qpe_hours, utc,
 )
 
 HORIZON = 72
 SPINUP = 22  # AviationWeather's rolling 24h history leaves a fetch margin.
-SCHEMA = 1
-MODEL_VERSION = "4.0-experimental.1"
+SCHEMA = 2
+MODEL_VERSION = "4.0-experimental.2"
 SETTINGS = Settings()
 SIGNATURE = hashlib.sha256(json.dumps(
     [MODEL_VERSION, asdict(SETTINGS), {key: list(value) for key, value in SURFACES.items()}],
@@ -26,22 +26,89 @@ LOG = logging.getLogger(__name__)
 
 
 def episodes(rows, surface):
+    """Bracket threshold crossings between modeled end-of-hour samples."""
     runs = []
     active = None
+    previous_index = None
+    started = False
     for row in rows:
         number = row[surface]["index"]
-        if number is not None and number >= SETTINGS.moderate_index:
+        start, end = row["interval_start"], row["state_time"]
+        if number is not None and number > 0:
             if active is None:
-                active = dict(onset=row["valid_time"], peak=row["valid_time"],
-                              peak_index=number, ending=None, start_censored=row is rows[0])
+                onset_status = ("bracketed" if previous_index == 0
+                                else "after_gap" if started else "first_sample")
+                active = dict(onset_status=onset_status, onset_by=end,
+                              onset_after=start if onset_status == "bracketed" else None,
+                              last_positive=end, peak_start=start, peak_end=end,
+                              peak_index=number, ending_status="horizon", ending_by=None)
                 runs.append(active)
             if number > active["peak_index"]:
-                active.update(peak=row["valid_time"], peak_index=number)
+                active.update(peak_start=start, peak_end=end, peak_index=number)
+            elif number == active["peak_index"] and active["peak_end"] == start:
+                active["peak_end"] = end
+            active["last_positive"] = end
         elif active:
-            if number is not None:
-                active["ending"] = row["valid_time"]
+            active["ending_status"] = "gap" if number is None else "bracketed"
+            if number == 0:
+                active["ending_by"] = end
             active = None
+        started = True
+        previous_index = number
     return runs
+
+
+def completeness(point):
+    antecedent = point["antecedent"]
+    usable = [row for row in antecedent if row["observation_usable"]]
+    consecutive = 0
+    for row in reversed(antecedent):
+        if not row["observation_usable"]:
+            break
+        consecutive += 1
+    forecast = []
+    for offset in range(0, HORIZON, 24):
+        hours = point["hours"][offset:offset + 24]
+        forecast.append(dict(start_lead_h=offset, hours=len(hours),
+                             thermal=sum(all(row[key] is not None for key in THERMAL_FIELDS) for row in hours),
+                             precipitation=sum(row["qpf_mm"] is not None and row["phase"] is not None for row in hours),
+                             **{surface: sum(row[surface]["index"] is not None for row in hours)
+                                for surface in SURFACES}))
+    uncertainty = {}
+    for row in point["hours"]:
+        for surface in SURFACES:
+            for reason in row[surface]["uncertainty"]:
+                uncertainty[reason] = uncertainty.get(reason, 0) + 1
+    return dict(forecast=forecast, antecedent=dict(hours=len(antecedent), thermal=len(usable), consecutive_thermal=consecutive,
+                suspect_or_incomplete=sum(row["observation_status"] == "suspect_or_incomplete" for row in antecedent),
+                precipitation=sum(row["qpf_mm"] is not None and row["phase"] is not None for row in antecedent),
+                freshest_usable=datetime.fromtimestamp(max(row["observation_epoch"] for row in usable),
+                                                       timezone.utc).isoformat() if usable else None),
+                uncertainty_surface_hours=uncertainty)
+
+
+def readiness(points, unavailable_metar_stations=()):
+    """Apply an availability rubric for review, independent of risk calibration."""
+    near_term = {surface: sum(point["completeness"]["forecast"][0][surface] >= 12 for point in points)
+                 for surface in SURFACES}
+    issues = []
+    if any(count < 15 for count in near_term.values()):
+        status = "abstain"
+        issues.append("Fewer than half of locations have 12 usable hours in the first 24 hours for at least one surface")
+    else:
+        status = "review_coverage"
+    if any(any(window[key] < 18 for key in (*SURFACES, "thermal", "precipitation"))
+           for point in points for window in point["completeness"]["forecast"]):
+        issues.append("Incomplete coverage in at least one location or 24-hour forecast window")
+    if any(any(point["completeness"]["antecedent"][key] < SETTINGS.initial_thermal_hours
+               for key in ("consecutive_thermal", "precipitation")) for point in points):
+        issues.append("Limited antecedent observations at some locations")
+    if unavailable_metar_stations or any(point["ndfd_issued"] is None for point in points):
+        issues.append("Source outage, truncation, or rejected issuance affects some inputs")
+    if issues and status != "abstain":
+        status = "degraded"
+    return dict(status=status, reasons=issues, locations_with_half_near_term=near_term,
+                incomplete_metar_stations=list(unavailable_metar_stations))
 
 
 def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous, grid_url, issued):
@@ -60,14 +127,15 @@ def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous
         }
     rows = []
     for when, forcing in zip(forecast_hours, future):
-        row = dict(valid_time=when.isoformat(), **forcing)
+        row = dict(interval_start=when.isoformat(), state_time=(when + HOUR).isoformat(), **forcing)
         for surface, properties in SURFACES.items():
             states[surface], row[surface] = advance(states[surface], forcing, when, loc, properties, SETTINGS)
         rows.append(row)
-    antecedent = [dict(valid_time=when.isoformat(), **forcing) for when, forcing in zip(observed_hours, actual)]
-    return dict(**loc, grid_url=grid_url, ndfd_issued=issued.isoformat() if issued else None,
-                antecedent=antecedent, hours=rows,
-                episodes={surface: episodes(rows, surface) for surface in SURFACES}), checkpoints
+    antecedent = [dict(interval_start=when.isoformat(), interval_end=(when + HOUR).isoformat(), **forcing) for when, forcing in zip(observed_hours, actual)]
+    point = dict(**loc, grid_url=grid_url, ndfd_issued=issued.isoformat() if issued else None,
+                 antecedent=antecedent, hours=rows,
+                 episodes={surface: episodes(rows, surface) for surface in SURFACES})
+    return point, checkpoints
 
 
 def load_state(path):
@@ -89,20 +157,23 @@ def build(now, runtime):
         metar_future = pool.submit(metar_reports, now)
         radar_future = pool.submit(qpe_hours, [hour + HOUR for hour in history], LOCATIONS, runtime, now)
         grid = list(pool.map(lambda loc: get_grid(loc, runtime), LOCATIONS))
-        reports, qpes = metar_future.result(), radar_future.result()
+        (reports, missing_metar), qpes = metar_future.result(), radar_future.result()
     points = []
     checkpoints = {}
     for loc, (url, properties) in zip(LOCATIONS, grid):
         issued, future = ndfd_hours(properties, hours, now)
-        actual = list(observations(loc, history, reports, qpes))
+        actual = list(observations(loc, history, reports, qpes, missing_metar))
         point, checkpoints[loc["code"]] = point_forecast(
             loc, history, hours, actual, future, previous.get(loc["code"], {}), url, issued)
+        point["completeness"] = completeness(point)
         points.append(point)
     return dict(schema=SCHEMA, model_version=MODEL_VERSION, configuration=SIGNATURE,
                 generated_at=now.isoformat(), stale_after_hours=3,
                 timezone="America/Chicago", research_guidance=True,
                 units={"temperature": "degC", "wind": "m/s", "water": "mm water equivalent"},
-                sources={"observations": METAR_URL, "mrms": "NOAA MRMS MultiSensor_QPE_01H",
+                readiness=readiness(points, missing_metar),
+                metar_station_coverage=metar_station_coverage(reports, history),
+                sources={"observations": METAR_ENDPOINT, "mrms": "NOAA MRMS MultiSensor_QPE_01H",
                          "forecast": "NWS NDFD gridpoints API"}, points=points), checkpoints
 
 
@@ -123,9 +194,10 @@ def validate(document, enforce_coverage=True):
             raise ValueError("Incomplete forecast horizon")
         thermals = 0
         for i, row in enumerate(point["hours"]):
-            if utc(row["valid_time"]) != start + i * HOUR:
+            hour = start + i * HOUR
+            if utc(row["interval_start"]) != hour or utc(row["state_time"]) != hour + HOUR:
                 raise ValueError("Non-hourly axis")
-            thermals += all(row[key] is not None for key in ("air_c", "dew_c", "wind_ms", "cloud"))
+            thermals += all(row[key] is not None for key in THERMAL_FIELDS)
             for surface in SURFACES:
                 value = row[surface]
                 index = value["index"]
@@ -138,10 +210,18 @@ def validate(document, enforce_coverage=True):
                     raise ValueError("Invalid risk index/category")
                 if index is None and not value["flags"]:
                     raise ValueError("Unknown risk requires an explanation")
+                budget = value["budget"]
+                if budget and (abs(budget["mass_residual_mm"]) > 1e-8
+                               or abs(budget["energy_residual_j_m2"]) > 1e-6):
+                    raise ValueError("Surface budget failed numerical closure")
                 identified += index is not None
         usable += bool(point["ndfd_issued"]) and thermals >= 60
-    if enforce_coverage and (usable < 24 or not identified):
-        raise ValueError(f"Live coverage gate failed: {usable}/30 stations with thermal forcing, {identified} scored surfaces")
+        if len(point["antecedent"]) != SPINUP or point["completeness"] != completeness(point):
+            raise ValueError("Invalid forecast or antecedent completeness metadata")
+    if document["readiness"] != readiness(points, document["readiness"]["incomplete_metar_stations"]):
+        raise ValueError("Invalid readiness metadata")
+    if enforce_coverage and not any(point["ndfd_issued"] for point in points):
+        raise ValueError("No usable NDFD issuance; retaining last publication")
     return usable, identified
 
 
@@ -150,7 +230,8 @@ def publish(document, checkpoints, runtime):
     coverage, identified = validate(document)
     atomic_json(runtime / "state.json", {"signature": SIGNATURE, "points": checkpoints})
     atomic_json(runtime / "forecast.json", document)
-    LOG.info("published stations_with_thermal_coverage=%s scored_surfaces=%s", coverage, identified)
+    LOG.info("published readiness=%s stations_with_thermal_coverage=%s scored_surfaces=%s",
+             document["readiness"]["status"], coverage, identified)
 
 
 def main():

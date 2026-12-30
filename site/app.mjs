@@ -1,4 +1,4 @@
-import { formatTime, isStale, categories } from './time.mjs';
+import { formatTime, formatInterval, isStale, categories } from './time.mjs';
 
 const $ = id => document.getElementById(id);
 const show = (value, precision = 0) => Number.isFinite(value) ? value.toFixed(precision) : '—';
@@ -32,11 +32,15 @@ function setFreshness() {
   const stale = isStale(forecast, Date.now());
   const issue = formatTime(forecast.generated_at);
   const missing = forecast.points.filter(point => !point.ndfd_issued).length;
-  const nowCovered = Date.now() < Date.parse(forecast.points[0].hours.at(-1).valid_time) + 3600000;
+  const nowCovered = Date.now() < Date.parse(forecast.points[0].hours.at(-1).state_time);
   const status = !nowCovered ? 'Expired forecast · Historical display' :
     stale ? 'Stale forecast · Last available cycle' : 'Latest available cycle';
-  $('notice').textContent = `Unvalidated research guidance · ${status} · Generated ${issue}` +
-    (missing ? ` · NDFD unavailable at ${missing} of ${forecast.points.length} points` : '');
+  const readiness = forecast.readiness;
+  const coverage = {abstain: 'Insufficient regional coverage · Withhold area-wide timing',
+    degraded: 'Degraded coverage', review_coverage: 'Coverage review available'}[readiness.status];
+  $('notice').textContent = ['Unvalidated research guidance', status, coverage, 'Generated ' + issue,
+    ...(missing ? [`NDFD unavailable at ${missing} of ${forecast.points.length} points`] : []),
+    ...readiness.reasons].join(' · ');
 }
 
 function drawMarkers() {
@@ -48,7 +52,9 @@ function drawMarkers() {
     node.className = `marker ${risk.category.toLowerCase()} ${index === selected ? 'selected' : ''}`;
     node.style.backgroundColor = categories[risk.category];
     node.style.height = node.style.width = '25px';
-    const title = `${point.name} · ${risk.category}`;
+    const snow = risk.snow_status === 'unassessed';
+    if (snow) element('span', 'S', node).className = 'snow-badge';
+    const title = `${point.name} · Glaze ${risk.category}${snow ? ' · Snow hazard unassessed' : ''}`;
     L.marker([point.lat, point.lon], {
       icon: L.divIcon({html: node, className: '', iconSize: [25, 25], iconAnchor: [12, 12]}),
       title, alt: title, zIndexOffset: index === selected ? 1000 : 0,
@@ -60,9 +66,13 @@ function drawDetails(point, row) {
   const parent = $('hour-detail');
   parent.replaceChildren();
   const risk = row[surface];
-  const header = element('h3', `${risk.category} · Index ${show(risk.index)}`, parent);
+  const header = element('h3', `Glaze ${risk.category} · Index ${show(risk.index)}`, parent);
   header.style.borderLeft = `.28rem solid ${categories[risk.category]}`;
   header.style.paddingLeft = '.45rem';
+  if (risk.snow_status === 'unassessed') {
+    element('p', 'Modeled snow present · Snow and compacted-snow roadway hazards unassessed', parent)
+      .className = 'snow-notice';
+  }
   const values = element('dl', undefined, parent);
   values.className = 'key-value';
   for (const [label, value] of [
@@ -80,16 +90,41 @@ function drawDetails(point, row) {
   element('p', point.ndfd_issued ? 'NDFD issued ' + formatTime(point.ndfd_issued) : 'NDFD issue unavailable', parent)
     .className = 'muted';
 
+  const {antecedent, forecast: coverage} = point.completeness;
+  element('p', `Antecedent observations ${antecedent.thermal}/${antecedent.hours} thermal, ${antecedent.precipitation}/${antecedent.hours} precipitation · Latest usable ${antecedent.freshest_usable ? formatTime(antecedent.freshest_usable) : 'unavailable'}`, parent)
+    .className = 'muted';
+  element('p', 'Scored hours by 24-hour forecast window · ' +
+    coverage.map(window => `${window.start_lead_h}–${window.start_lead_h + 24}h ${window[surface]}/${window.hours}`).join(' · '), parent)
+    .className = 'muted';
+
   const episodes = $('episodes');
   episodes.replaceChildren();
-  element('h3', 'Moderate or high risk windows', episodes);
-  if (!point.episodes[surface].length) element('p', 'No window identified in available data', episodes);
-  for (const window of point.episodes[surface]) {
-    element('p', [
-      (window.start_censored ? 'Already elevated at ' : 'Onset ') + formatTime(window.onset),
-      'Peak ' + window.peak_index + ' at ' + formatTime(window.peak),
-      window.ending ? 'Ends ' + formatTime(window.ending) : 'Ending unresolved',
-    ].join(' · '), episodes);
+  element('h3', 'Possible glaze timing', episodes);
+  const windows = point.episodes[surface];
+  const missing = point.hours.filter(entry => entry[surface].index === null).length;
+  if (missing) element('p', `${missing} unknown hours · Gaps may conceal onset or dissipation`, episodes)
+    .className = 'muted';
+  if (forecast.readiness.status === 'abstain') {
+    element('p', 'Insufficient regional coverage. Treat these location windows as partial evidence.', episodes);
+  }
+  if (!windows.length) element('p', 'No positive glaze window identified in available estimates', episodes);
+  for (const window of windows) {
+    const group = element('div', undefined, episodes);
+    group.className = 'episode';
+    const onset = window.onset_status === 'bracketed'
+      ? 'Possible onset within ' + formatInterval(window.onset_after, window.onset_by)
+      : window.onset_status === 'first_sample'
+        ? 'Glaze could already be present · First modeled signal by ' + formatTime(window.onset_by)
+        : 'Onset unknown across data gap · Glaze could already be present by ' + formatTime(window.onset_by);
+    const ending = window.ending_status === 'bracketed'
+      ? 'Potential dissipation within ' + formatInterval(window.last_positive, window.ending_by)
+      : window.ending_status === 'gap'
+        ? 'Dissipation unresolved across data gap'
+        : 'Glaze could persist beyond the forecast';
+    element('p', onset, group);
+    element('p', 'Positive samples ' + formatInterval(window.onset_by, window.last_positive), group);
+    element('p', `Peak concern ${window.peak_index}/100 · ${formatInterval(window.peak_start, window.peak_end)}`, group);
+    element('p', ending, group);
   }
 }
 
@@ -98,11 +133,15 @@ function drawSummary() {
   const elevated = points.filter(({risk}) => ['Moderate', 'High'].includes(risk.category))
     .sort((left, right) => right.risk.index - left.risk.index);
   const unknown = points.filter(({risk}) => risk.index === null).length;
-  $('summary').textContent = `${elevated.length} of ${points.length} points moderate or high · ${unknown} unknown`;
+  const snow = points.filter(({risk}) => risk.snow_status === 'unassessed');
+  $('summary').textContent = `${elevated.length} of ${points.length} points with Moderate or High glaze · ${unknown} unknown glaze · ${snow.length} with unassessed snow hazard`;
   $('elevated').replaceChildren();
-  for (const {point, i, risk} of elevated) {
+  const listed = [...elevated, ...snow.filter(entry => !elevated.includes(entry))];
+  for (const {point, i, risk} of listed) {
     const item = element('li', undefined, $('elevated'));
-    element('button', `${point.name} · ${risk.category} ${risk.index}`, item).onclick = () => choosePoint(i);
+    const snowText = risk.snow_status === 'unassessed' ? ' · Snow hazard unassessed' : '';
+    element('button', `${point.name} · Glaze ${risk.category} ${show(risk.index)}${snowText}`, item)
+      .onclick = () => choosePoint(i);
   }
 }
 
@@ -124,7 +163,7 @@ function plot(canvas, series, min, max) {
     ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(right, y(value)); ctx.stroke();
     ctx.fillText(Number(value.toPrecision(3)), 0, y(value) + 3);
   }
-  for (const i of [0, 24, 48, 71]) ctx.fillText(`+${i}h`, x(i) - 12, bottom + 17);
+  for (const i of [0, 24, 48, 71]) ctx.fillText(`+${i + 1}h`, x(i) - 12, bottom + 17);
   ctx.strokeStyle = '#536c7d';
   ctx.setLineDash([4, 3]);
   ctx.beginPath(); ctx.moveTo(x(hour), top); ctx.lineTo(x(hour), bottom); ctx.stroke();
@@ -149,7 +188,7 @@ function plot(canvas, series, min, max) {
 function drawPlots(rows) {
   const colors = ['#1478a5', '#9c411e', '#6245a7'];
   const series = [
-    ['Road Icing Risk Index', ['Index'], [rows.map(row => row[surface].index)], 0, 100],
+    ['Glaze-ice index', ['Index'], [rows.map(row => row[surface].index)], 0, 100],
     ['Temperature (°F)', ['Air', 'Estimated surface'], [rows.map(row => fahrenheit(row.air_c)),
       rows.map(row => fahrenheit(row[surface].pavement_c))], 32, 32],
     ['Surface water (mm)', ['Liquid', 'Glaze', 'Snow SWE'], ['liquid_mm', 'ice_mm', 'snow_swe_mm']
@@ -180,9 +219,10 @@ function drawTable(rows) {
   for (const row of rows) {
     const tr = element('tr', undefined, parent);
     const risk = row[surface];
-    for (const value of [formatTime(row.valid_time), show(risk.index),
+    for (const value of [formatInterval(row.interval_start, row.state_time), show(risk.index),
       show(fahrenheit(row.air_c)), show(fahrenheit(risk.pavement_c)),
-      show(risk.liquid_mm, 2), show(risk.ice_mm, 2), show(risk.snow_swe_mm, 2)]) element('td', value, tr);
+      show(risk.liquid_mm, 2), show(risk.ice_mm, 2), show(risk.snow_swe_mm, 2),
+      risk.snow_status === 'unassessed' ? 'Unassessed' : risk.snow_status === 'unknown' ? 'Unknown' : '—']) element('td', value, tr);
   }
 }
 
@@ -190,11 +230,12 @@ function render() {
   if (!forecast) return;
   const point = forecast.points[selected];
   const row = point.hours[hour];
-  $('valid').textContent = formatTime(row.valid_time);
+  const interval = formatInterval(row.interval_start, row.state_time);
+  $('valid').textContent = `${interval} · Surface estimates at interval end`;
   $('hour').value = hour;
-  $('hour').setAttribute('aria-valuetext', formatTime(row.valid_time));
-  $('lead').textContent = `+${hour} h`;
-  $('series-caption').textContent = `${point.name} · ${surface === 'bridge' ? 'Bridge' : 'Road'}`;
+  $('hour').setAttribute('aria-valuetext', interval);
+  $('lead').textContent = `+${hour + 1} h`;
+  $('series-caption').textContent = `${point.name} · ${surface === 'bridge' ? 'Bridge' : 'Road'} · End-of-hour samples starting ${formatTime(point.hours[0].state_time)}`;
   drawMarkers();
   drawDetails(point, row);
   drawSummary();
@@ -253,18 +294,19 @@ for (const [label, color] of Object.entries(categories)) {
   item.append(label);
 }
 
+element('li', 'S · Modeled snow hazard unassessed', $('legend')).className = 'snow-notice';
 async function refresh() {
   try {
     const response = await fetch('./forecast.json', {cache: 'no-cache'});
     if (!response.ok) throw new Error('Forecast unavailable');
     const candidate = await response.json();
-    if (candidate.schema !== 1 || candidate.points.length !== 30 ||
+    if (candidate.schema !== 2 || candidate.points.length !== 30 ||
         candidate.points.some(point => point.hours.length !== 72)) throw new Error('Invalid forecast dataset');
     if (forecast && candidate.generated_at <= forecast.generated_at) return;
-    const chosenTime = forecast && Date.parse(forecast.points[selected].hours[hour].valid_time);
+    const chosenTime = forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
     forecast = candidate;
     if (chosenTime) {
-      const offset = (chosenTime - Date.parse(forecast.points[0].hours[0].valid_time)) / 3600000;
+      const offset = (chosenTime - Date.parse(forecast.points[0].hours[0].state_time)) / 3600000;
       hour = Math.max(0, Math.min(71, offset));
     }
     $('json-link').hidden = $('table').hidden = false;

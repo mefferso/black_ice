@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from dataclasses import asdict
 import unittest
 
-from blackice.forecast import episodes, point_forecast, validate
+from blackice.forecast import SCHEMA, episodes, point_forecast, validate
 from blackice.model import State, SURFACES, advance
 from blackice.sources import HOUR, LOCATIONS, grid_series, metar_phase, ndfd_hours, utc, weather_phase
 
@@ -71,7 +71,7 @@ class Science(unittest.TestCase):
         self.assertEqual(weather_phase([{"weather": "freezing drizzle"}], .05), ("active", False))
         _, rain = step(established(-5), forcing(-4, -6, qpf=.6, phase="active"))
         self.assertEqual(rain["mechanism"], "Active icing")
-        _, fog = step(established(-4), forcing(-1, -1, phase="active", fog=True))
+        _, fog = step(established(-4), forcing(-1, -1, phase="none", fog=True))
         self.assertEqual(fog["mechanism"], "Active icing")
         _, unresolved = step(established(-1), forcing(-1, -18, phase="active"))
         self.assertEqual(unresolved["category"], "Unknown")
@@ -118,17 +118,20 @@ class Science(unittest.TestCase):
         self.assertGreater(next_cycle["hours"][0]["bridge"]["ice_mm"], .55)
 
     def test_risk_window_does_not_invent_end_in_missing_data(self):
-        rows = [dict(valid_time=(NIGHT + i * HOUR).isoformat(), bridge={"index": value})
+        rows = [dict(interval_start=(NIGHT + i * HOUR).isoformat(),
+                     state_time=(NIGHT + (i + 1) * HOUR).isoformat(), bridge={"index": value})
                 for i, value in enumerate([60, 78, None, 45, 0])]
         first, second = episodes(rows, "bridge")
         self.assertEqual(first["peak_index"], 78)
-        self.assertTrue(first["start_censored"])
-        self.assertIsNone(first["ending"])
-        self.assertEqual(second["ending"], rows[4]["valid_time"])
+        self.assertEqual(first["onset_status"], "first_sample")
+        self.assertEqual(first["ending_status"], "gap")
+        self.assertIsNone(first["ending_by"])
+        self.assertEqual(second["onset_status"], "after_gap")
+        self.assertEqual(second["ending_by"], rows[4]["state_time"])
 
     def test_publication_coverage_gate(self):
         with self.assertRaisesRegex(ValueError, "all legacy"):
-            validate(dict(schema=1, research_guidance=True, generated_at=NIGHT.isoformat(), points=[]))
+            validate(dict(schema=SCHEMA, research_guidance=True, generated_at=NIGHT.isoformat(), points=[]))
 
 
 class Sources(unittest.TestCase):
@@ -152,7 +155,7 @@ class Sources(unittest.TestCase):
 
     def test_metar_distinguishes_snow_and_freezing_fog(self):
         self.assertEqual(metar_phase("METAR KPQL +SN RMK AO2", 3), ("snow", False))
-        self.assertEqual(metar_phase("METAR KPQL FZFG RMK AO2", 0), ("active", True))
+        self.assertEqual(metar_phase("METAR KPQL FZFG RMK AO2", 0), ("none", True))
         self.assertEqual(metar_phase("METAR KPQL CLR RMK AO2", 1), (None, False))
 
     def test_time_parse_requires_offset(self):

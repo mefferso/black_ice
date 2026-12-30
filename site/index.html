@@ -34,7 +34,7 @@
           <span id="lead">– / 72</span>
           <button id="fit" disabled>Fit map</button>
         </div>
-        <ul id="legend" aria-label="Road Icing Risk Index categories"></ul>
+        <ul id="legend" aria-label="Glaze-ice index categories"></ul>
       </section>
       <aside aria-labelledby="location-heading">
         <section class="details">
@@ -44,7 +44,7 @@
           <div id="hour-detail"></div>
           <div id="episodes"></div>
         </section>
-        <section class="details"><h2>Elevated risk this hour</h2><p id="summary">Forecast unavailable</p><ul id="elevated"></ul></section>
+        <section class="details"><h2>Glaze and snow this hour</h2><p id="summary">Forecast unavailable</p><ul id="elevated"></ul></section>
       </aside>
     </div>
     <section class="details series" aria-labelledby="series-heading">
@@ -53,10 +53,10 @@
       <div id="plots"></div>
       <details id="table" hidden>
         <summary>Hourly values</summary>
-        <div class="table-scroll"><table><thead><tr><th scope="col">Valid time (Central)</th><th scope="col">Index</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid mm</th><th scope="col">Ice mm</th><th scope="col">Snow SWE mm</th></tr></thead><tbody id="values"></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Glaze index</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid mm</th><th scope="col">Ice mm</th><th scope="col">Snow SWE mm</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>
       </details>
     </section>
   </main>
-  <footer>Representative points · Experimental index, 0–100 · WFO LIX area</footer>
+  <footer>Representative points · Experimental glaze-ice index, 0–100 · WFO LIX area</footer>
 </body>
 </html>

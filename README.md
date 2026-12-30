@@ -1,6 +1,6 @@
 # Black Ice v4
 
-Experimental road icing guidance for the NWS New Orleans/Baton Rouge (WFO LIX) area. Black Ice estimates bridge and ground-coupled pavement temperature, liquid film, snow water equivalent and glaze at 30 representative points. The Road Icing Risk Index is an uncalibrated 0–100 research index. Use established NWS and transportation agency products for operational decisions.
+Experimental road icing guidance for the NWS New Orleans/Baton Rouge (WFO LIX) area. Black Ice estimates bridge and ground-coupled pavement temperature, liquid film, snow water equivalent and glaze at 30 representative points. The glaze-ice index is an uncalibrated 0–100 research index. A separate indicator identifies modeled snow and unassessed snow-related hazards. Use established NWS and transportation agency products for operational decisions.
 
 ## Run locally
 
@@ -26,4 +26,6 @@ The original Apps Script files are in [legacy](legacy). They are executable fixt
 
 - [Scientific method and publication schema](docs/method.md)
 - [Data inventory](docs/data-sources.md)
-- [Validation and review priorities](docs/validation.md)
+- [Scientific QA remediation and January 2025 comparison](docs/qa-remediation.md)
+- [Pavement observation feasibility](docs/pavement-observations.md)
+- [Initial v4 validation record](docs/validation.md)

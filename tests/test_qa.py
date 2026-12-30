@@ -1,0 +1,203 @@
+"""Regression fixtures corresponding to Dom's audit of ce650c0."""
+from dataclasses import replace
+from datetime import timedelta
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from blackice.forecast import HORIZON, SCHEMA, SPINUP, completeness, episodes, publish, readiness, validate
+from blackice.model import Settings
+from blackice.sources import HOUR, LOCATIONS, grid_series, metar_phase, metar_reports, ndfd_hours, observations, weather_phase
+from test_science import NIGHT, LOCATION, established, forcing, step
+
+
+def report(code="KBTR", minute=53, **updates):
+    when = NIGHT.replace(minute=minute)
+    return dict({"icaoId": code, "lat": LOCATION["lat"], "lon": LOCATION["lon"],
+                 "obsTime": int(when.timestamp()), "temp": 10.6, "dewp": 2.8,
+                 "wspd": 5, "cover": "CLR",
+                 "rawOb": "METAR KBTR 210953Z AUTO 18005KT 10SM CLR 11/03 RMK T01060028"}, **updates)
+
+
+class AuditSources(unittest.TestCase):
+    def test_02_capped_batch_bisects_and_prefers_correction(self):
+        def get(url):
+            ids = url.partition("ids=")[2].partition("&")[0]
+            if ids == "KBTR,KHUM":
+                return json.dumps([report()] * 400)
+            if ids == "KBTR":
+                return json.dumps([report(minute=0), report(), report(rawOb=report()["rawOb"] + " COR")])
+            return json.dumps([report(code="KHUM", minute=0)])
+        with patch("blackice.sources.METAR_STATIONS", "KBTR,KHUM"), patch(
+                "blackice.sources.read_url", side_effect=get) as api:
+            rows, unavailable = metar_reports(NIGHT + HOUR)
+        self.assertEqual(api.call_count, 3)
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(any(row["rawOb"].endswith("COR") for row in rows))
+        self.assertIn(("KHUM", int(NIGHT.timestamp())), {(row["icaoId"], row["obsTime"]) for row in rows})
+        self.assertEqual(unavailable, [])
+
+    def test_02_missing_reports_stay_missing(self):
+        self.assertEqual(next(observations(LOCATION, [NIGHT], [], {}, ["KBTR"]))["observation_status"], "missing")
+
+    def test_03_cor_discrepancy_and_alternative(self):
+        suspect = report(temp=0, dewp=6, rawOb=report()["rawOb"] + " COR")
+        fallback = report(code="KHDC", lon=LOCATION["lon"] + .04, temp=11, dewp=3)
+        missing_wind = report(wspd=None)
+        for bad in (suspect, missing_wind):
+            row = next(observations(LOCATION, [NIGHT], [bad, fallback], {}))
+            self.assertEqual(row["observation_station"], "KHDC")
+            self.assertEqual(row["observation_age_minutes"], 7)
+            self.assertAlmostEqual(row["air_c"], 10.6)
+            self.assertIn("nearer report", " ".join(row["flags"]))
+        row = next(observations(LOCATION, [NIGHT], [suspect], {}))
+        self.assertIsNone(row["air_c"])
+        self.assertIn("disagree", " ".join(row["flags"]))
+        incoherent = report(temp=0, dewp=6, rawOb="METAR KBTR 210953Z AUTO CLR")
+        self.assertIsNone(next(observations(LOCATION, [NIGHT], [incoherent], {}))["dew_c"])
+
+    def test_03_station_switches_are_identified(self):
+        next_report = report(code="KHDC", lat=LOCATION["lat"] + .06,
+                             obsTime=int((NIGHT + HOUR).replace(minute=50).timestamp()))
+        rows = list(observations(LOCATION, [NIGHT, NIGHT + HOUR], [report(), next_report], {}))
+        self.assertTrue(rows[1]["observation_switched"])
+
+    def test_04_precipitation_tokens_and_archived_fog_snow(self):
+        cases = {"-RASN": None, "-SNRA": None, "UP": None, "-FZRA SN": None, "FZRA PL": None,
+                 "-FZDZ": "active", "RA": "rain", "SN": "snow", "": "none", "+SN FZFG": "snow"}
+        for codes, expected in cases.items():
+            with self.subTest(codes=codes):
+                raw = f"METAR KBTR 211600Z AUTO 36012KT 1/2SM {codes} OVC007 M03/M04 RMK AO2"
+                self.assertEqual(metar_phase(raw, 0), (expected, "FZFG" in codes))
+        self.assertEqual(metar_phase("METAR KNEW 211653Z FZFG RMK PWINO", 2.3), (None, True))
+        self.assertEqual(weather_phase([{"weather": "freezing fog"}, {"weather": "snow"}], 3.4), ("snow", True))
+        phase, fog = metar_phase("METAR KBTR 211600Z +SN FZFG RMK AO2", 3.4)
+        _, item = step(established(-4), forcing(-3, -3, qpf=3.4, phase=phase, fog=fog, cloud=1))
+        self.assertGreater(item["snow_swe_mm"], 3)
+        self.assertLess(item["ice_mm"], .1)
+        unknown_phase, fog = metar_phase("METAR KBTR 210853Z UP RMK AO2", 0)
+        _, item = step(established(-3), forcing(-3, -5, cloud=1, phase=unknown_phase, fog=fog))
+        self.assertIsNone(item["index"])
+        qpes = {NIGHT + HOUR: {"product": "test", "points": {LOCATION["code"]: 0}}}
+        trace = report(rawOb=report()["rawOb"] + " P0000")
+        self.assertIsNone(next(observations(LOCATION, [NIGHT], [trace], qpes))["qpf_mm"])
+
+    def test_07_temporal_union_provenance_and_issuance(self):
+        field = lambda items, unit="mm": {"qpf": {"uom": f"wmoUnit:{unit}", "values": [
+            {"validTime": start.isoformat() + "/" + span, "value": amount} for start, span, amount in items]}}
+        half = (NIGHT, "PT30M", 1)
+        rest = (NIGHT + timedelta(minutes=30), "PT30M", 2)
+        overlap = (NIGHT + timedelta(minutes=15), "PT45M", 2)
+        full = (NIGHT, "PT1H", 1)
+        for data in ([half, half], [half], [half, overlap], [full, (NIGHT, "PT1H", 2)]):
+            self.assertEqual(grid_series(field(data), "qpf", [NIGHT], "mm", (0, 100), True), [None])
+        provenance = [{}]
+        self.assertEqual(grid_series(field([half, rest, half]), "qpf", [NIGHT], "mm",
+                                     (0, 100), True, provenance), [3])
+        self.assertEqual(len(provenance[0]["qpf"]), 2)
+        self.assertEqual(provenance[0]["qpf"][1]["fraction"], 1)
+        self.assertEqual(grid_series(field([full], "cm"), "qpf", [NIGHT], "mm", (0, 100), True), [None])
+        self.assertEqual(grid_series(field([full, (NIGHT, "PT1H", 2)]), "qpf", [NIGHT]), [None])
+        future = (NIGHT + timedelta(minutes=59)).isoformat()
+        self.assertIsNone(ndfd_hours({"updateTime": future}, [NIGHT], NIGHT)[0])
+
+
+class AuditModel(unittest.TestCase):
+    def test_05_censor_gaps_and_bound_threshold_crossings(self):
+        values = [0, None, 80, None, 60, 0]
+        rows = [dict(interval_start=(NIGHT + i * HOUR).isoformat(),
+                     state_time=(NIGHT + (i + 1) * HOUR).isoformat(), bridge={"index": value})
+                for i, value in enumerate(values)]
+        first, second = episodes(rows, "bridge")
+        self.assertEqual(first["onset_status"], "after_gap")
+        self.assertEqual(first["ending_status"], "gap")
+        self.assertEqual(second["onset_status"], "after_gap")
+        self.assertEqual(second["ending_status"], "bracketed")
+        self.assertEqual(second["ending_by"], rows[5]["state_time"])
+        self.assertEqual(first["peak_end"], rows[2]["state_time"])
+
+    def test_06_accumulation_then_thaw_and_mass_energy_closure(self):
+        initial = established(-7, active=5)
+        state, frozen = step(initial, forcing(-5, -5, cloud=1, qpf=2, phase="active"))
+        self.assertGreater(frozen["ice_mm"], 7)
+        self.assertEqual(frozen["index"], 100)
+        self.assert_budget(frozen)
+        for hour in range(1, 6):
+            state, thaw = step(state, forcing(3, 2, wind=3, cloud=1), when=NIGHT + hour * HOUR)
+            self.assert_budget(thaw)
+        self.assertGreater(thaw["ice_mm"], 1)
+
+    def test_06_rain_drains_and_snow_melts(self):
+        _, rain = step(established(15), forcing(15, 15, cloud=1, qpf=10, phase="rain"))
+        self.assertGreater(rain["budget"]["liquid_runoff_mm"], 8)
+        self.assert_budget(rain)
+        _, snowmelt = step(established(4, snow=1), forcing(8, 5), when=NIGHT.replace(hour=18))
+        self.assertLess(snowmelt["snow_swe_mm"], 1)
+        self.assert_budget(snowmelt)
+
+    def assert_budget(self, result):
+        self.assertAlmostEqual(result["budget"]["mass_residual_mm"], 0, places=9)
+        self.assertAlmostEqual(result["budget"]["energy_residual_j_m2"], 0, places=6)
+
+    def test_09_nonzero_low_glaze_does_not_displace_snow_status(self):
+        # Audit values for KBTR Jan 21 12–13Z: 4.112 SWE and bridge index 8.
+        settings = replace(Settings(), initial_thermal_hours=1)
+        from blackice.model import assess
+        item = assess(established(-3.52, snow=4.112, frost=.024), forcing(-3, -4), settings)
+        self.assertEqual((item["category"], item["index"], item["snow_status"]), ("Low", 8, "unassessed"))
+
+
+class AuditPublication(unittest.TestCase):
+    def document(self, scored, observed):
+        points = []
+        for index, loc in enumerate(LOCATIONS):
+            near_obs = observed(index)
+            antecedent = [dict(observation_usable=near_obs, observation_age_minutes=5,
+                               observation_status="usable" if near_obs else "missing",
+                               observation_epoch=NIGHT.timestamp() if near_obs else None,
+                               qpf_mm=0 if near_obs else None, phase="none" if near_obs else None)
+                          for _ in range(SPINUP)]
+            hours = []
+            for lead in range(HORIZON):
+                when = NIGHT + lead * HOUR
+                row = dict(interval_start=when.isoformat(), state_time=(when + HOUR).isoformat(), **forcing())
+                for surface in ("bridge", "road"):
+                    usable = scored(index, lead, surface)
+                    row[surface] = dict(index=0 if usable else None, category="Minimal" if usable else "Unknown",
+                                        flags=[] if usable else ["fixture"],
+                                        uncertainty=[] if usable else ["antecedent_moisture"], budget=None)
+                hours.append(row)
+            point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent)
+            point["completeness"] = completeness(point)
+            points.append(point)
+        return dict(schema=SCHEMA, generated_at=NIGHT.isoformat(), research_guidance=True,
+                    points=points, readiness=readiness(points))
+
+    def test_08_zero_and_one_scored_are_explicit_abstentions(self):
+        for count in (0, 1):
+            document = self.document(lambda i, lead, s: count and i == lead == 0 and s == "bridge",
+                                     lambda i: True)
+            self.assertEqual(validate(document), (30, count))
+            self.assertEqual(document["readiness"]["status"], "abstain")
+
+    def test_08_partial_coast_and_missing_observations_are_degraded(self):
+        document = self.document(lambda i, lead, s: i < 20, lambda i: i < 20)
+        self.assertEqual(document["readiness"]["status"], "degraded")
+        self.assertEqual(document["points"][20]["completeness"]["antecedent"]["thermal"], 0)
+        self.assertIn("Limited antecedent", " ".join(document["readiness"]["reasons"]))
+        validate(document)
+
+    def test_08_source_outage_keeps_last_publication(self):
+        document = self.document(lambda i, lead, s: False, lambda i: False)
+        for p in document["points"]:
+            p["ndfd_issued"] = None
+        document["readiness"] = readiness(document["points"])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "forecast.json"
+            target.write_text("last validated publication")
+            with self.assertRaisesRegex(ValueError, "No usable NDFD"):
+                publish(document, {}, root)
+            self.assertEqual(target.read_text(), "last validated publication")

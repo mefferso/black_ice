@@ -59,3 +59,8 @@ th,td {text-align:left;padding:.35rem .55rem;border-bottom:1px solid var(--line)
 th {position:sticky;top:0;background:var(--back)}
 @media(max-width:850px) {.workspace {grid-template-columns:1fr} #plots {grid-template-columns:1fr}}
 @media(max-width:440px) {main {padding:.7rem} .panel-header {align-items:start; flex-direction:column} .masthead {padding:1rem .7rem} .product {font-size:.8rem} .timeline {margin:.6rem} }
+.marker {position:relative}
+.snow-badge {position:absolute; right:-6px; bottom:-6px; width:15px; height:15px; line-height:13px;
+  background:#f5efff; color:#43286d; border:1px solid #674b91; border-radius:50%; text-align:center}
+.snow-notice {background:#f5efff; color:#43286d; border-radius:4px; padding:.2rem .4rem; font-weight:650}
+.episode {border-left:2px solid var(--line); padding-left:.6rem; margin-top:.7rem}

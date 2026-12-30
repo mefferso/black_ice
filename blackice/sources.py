@@ -17,7 +17,11 @@ NWS = "https://api.weather.gov"
 MRMS = "https://mrms.ncep.noaa.gov/2D"
 MRMS_ARCHIVE = "https://noaa-mrms-pds.s3.amazonaws.com/CONUS"
 METAR_STATIONS = "KBTR,KHDC,KHUM,KMSY,KNEW,KASD,KBXA,KHZR,KMCB,KGPT,KPQL,KNBG,KREG,KL38,KAPS,KHSA"
-METAR_URL = f"https://aviationweather.gov/api/data/metar?ids={METAR_STATIONS}&format=json&hours=24"
+METAR_ENDPOINT = "https://aviationweather.gov/api/data/metar"
+METAR_LIMIT = 400
+METAR_BATCH_SIZE = 4
+THERMAL_FIELDS = ("air_c", "dew_c", "wind_ms", "cloud")
+NDFD_FUTURE_TOLERANCE = timedelta(minutes=5)
 DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?")
 LOG = logging.getLogger(__name__)
 
@@ -91,32 +95,45 @@ def interval(value):
     return start, end
 
 
-def grid_series(properties, key, hours, unit=None, bounds=None, accumulation=False):
+def grid_series(properties, key, hours, unit=None, bounds=None, accumulation=False, provenance=None):
     field = properties.get(key) or {}
-    output = [None] * len(hours)
     if unit and field.get("uom") != f"wmoUnit:{unit}":
-        return output
-    covered = [0.0] * len(hours)
+        return [None] * len(hours)
+    intervals = []
     for item in field.get("values", []):
         try:
             start, end = interval(item["validTime"])
             value = bounded(item["value"], *bounds) if bounds else item["value"]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, OverflowError):
             continue
-        if value is None:
-            continue
-        for i, hour in enumerate(hours):
-            overlap = (min(end, hour + HOUR) - max(start, hour)).total_seconds()
-            if overlap <= 0:
-                continue
+        entry = (start, end, value)
+        if entry not in intervals:
+            intervals.append(entry)
+    intervals.sort(key=lambda entry: entry[:2])
+    output = []
+    for i, hour in enumerate(hours):
+        hour_end = hour + HOUR
+        selected = [entry for entry in intervals if entry[0] < hour_end and entry[1] > hour]
+        cursor = hour
+        total = 0
+        records = []
+        for start, end, value in selected:
+            left, right = max(start, hour), min(end, hour_end)
+            if left != cursor or value is None:
+                break  # Gap, overlap, or invalid value. Never double-count shared time.
+            fraction = (right - left) / (end - start)
             if accumulation:
-                fraction = overlap / (end - start).total_seconds()
-                output[i] = (output[i] or 0) + value * fraction
-                covered[i] += overlap
-            elif start <= hour < end:
-                output[i] = value
-    if accumulation:
-        return [value if seconds == 3600 else None for value, seconds in zip(output, covered)]
+                total += value * fraction
+            records.append(dict(start=start.isoformat(), end=end.isoformat(), value=value,
+                                **({"fraction": fraction} if accumulation else {})))
+            cursor = right
+        else:
+            if cursor == hour_end and (accumulation or all(row[2] == selected[0][2] for row in selected)):
+                output.append(total if accumulation else selected[0][2])
+                if provenance is not None:
+                    provenance[i][key] = records
+                continue
+        output.append(None)
     return output
 
 
@@ -126,7 +143,7 @@ def weather_phase(weather, amount):
     types = {str(row.get("weather") or "").lower().replace(" ", "_") for row in weather}
     fog = "freezing_fog" in types
     kinds = set()
-    if types & {"freezing_rain", "freezing_drizzle"} or fog:
+    if types & {"freezing_rain", "freezing_drizzle"}:
         kinds.add("active")
     if types & {"snow", "snow_showers", "ice_pellets", "sleet", "snow_grains", "flurries"}:
         kinds.add("snow")
@@ -134,7 +151,7 @@ def weather_phase(weather, amount):
         kinds.add("rain")
     if len(kinds) == 1:
         return kinds.pop(), fog
-    if kinds or amount:
+    if kinds or amount or types & {"unknown", "unknown_precipitation", "precipitation"}:
         return None, fog
     return "none", fog
 
@@ -142,24 +159,27 @@ def weather_phase(weather, amount):
 def ndfd_hours(properties, hours, now):
     try:
         issued = utc(properties["updateTime"])
-        if not -HOUR <= now - issued <= 12 * HOUR:
+        if not -NDFD_FUTURE_TOLERANCE <= now - issued <= 12 * HOUR:
             raise ValueError("NDFD update outside freshness window")
     except (KeyError, ValueError, TypeError, OverflowError):
         issued = None
         properties = {}
-    fields = [
-        grid_series(properties, "temperature", hours, "degC", (-65, 58)),
-        grid_series(properties, "dewpoint", hours, "degC", (-85, 42)),
-        grid_series(properties, "windSpeed", hours, "km_h-1", (0, 250)),
-        grid_series(properties, "skyCover", hours, "percent", (0, 100)),
-        grid_series(properties, "quantitativePrecipitation", hours, "mm", (0, 2000), True),
-        grid_series(properties, "probabilityOfPrecipitation", hours, "percent", (0, 100)),
-        grid_series(properties, "weather", hours),
-        grid_series(properties, "iceAccumulation", hours, "mm", (0, 200), True),
-        grid_series(properties, "snowfallAmount", hours, "mm", (0, 2500), True),
+    provenance = [{} for _ in hours]
+    definitions = [
+        ("temperature", "degC", (-65, 58), False),
+        ("dewpoint", "degC", (-85, 42), False),
+        ("windSpeed", "km_h-1", (0, 250), False),
+        ("skyCover", "percent", (0, 100), False),
+        ("quantitativePrecipitation", "mm", (0, 2000), True),
+        ("probabilityOfPrecipitation", "percent", (0, 100), False),
+        ("weather", None, None, False),
+        ("iceAccumulation", "mm", (0, 200), True),
+        ("snowfallAmount", "mm", (0, 2500), True),
     ]
+    fields = [grid_series(properties, key, hours, unit, bounds, accumulated, provenance)
+              for key, unit, bounds, accumulated in definitions]
     data = []
-    for air, dew, wind, cloud, qpf, pop, wx, ice, snow in zip(*fields):
+    for air, dew, wind, cloud, qpf, pop, wx, ice, snow, intervals in zip(*fields, provenance):
         phase, fog = weather_phase(wx, qpf)
         flags = []
         if not issued:
@@ -179,7 +199,7 @@ def ndfd_hours(properties, hours, now):
         data.append(dict(air_c=air, dew_c=dew, wind_ms=wind / 3.6 if wind is not None else None,
                          cloud=cloud / 100 if cloud is not None else None, qpf_mm=qpf,
                          pop=pop, ndfd_ice_mm=ice, ndfd_snow_mm=snow, phase=phase,
-                         freezing_fog=fog, flags=flags))
+                         freezing_fog=fog, ndfd_intervals=intervals, flags=flags))
     return issued, data
 
 
@@ -189,71 +209,195 @@ def distance(loc, report):
                                 + cos(a) * cos(b) * sin(radians(loc["lon"] - report["lon"]) / 2)**2))
 
 
+def metar_url(stations):
+    return f"{METAR_ENDPOINT}?ids={','.join(stations)}&format=json&hours=24"
+
+
 def metar_reports(now):
-    try:
-        records = json.loads(read_url(METAR_URL))
-        return [row for row in records if bounded(row.get("lat"), 27, 34) is not None
-                and bounded(row.get("lon"), -95, -86) is not None
-                and bounded(row.get("obsTime"), (now - 25 * HOUR).timestamp(), now.timestamp() + 300)]
-    except (OSError, ValueError, TypeError, AttributeError) as exc:
-        LOG.warning("metar_load_failed error=%s", type(exc).__name__)
-        return []
+    """Four initial requests, with bounded station bisection if a response hits the cap."""
+    records = []
+    unavailable = set()
+
+    def fetch(stations):
+        try:
+            rows = json.loads(read_url(metar_url(stations)))
+            if not isinstance(rows, list):
+                raise ValueError("Unexpected METAR payload")
+        except (OSError, ValueError) as exc:
+            LOG.warning("metar_load_failed stations=%s error=%s", ",".join(stations), type(exc).__name__)
+            unavailable.update(stations)
+            return
+        if len(rows) >= METAR_LIMIT:
+            LOG.warning("metar_response_capped stations=%s", ",".join(stations))
+            if len(stations) > 1:
+                split = len(stations) // 2
+                fetch(stations[:split])
+                fetch(stations[split:])
+                return
+            # Retain available reports; the site's missing hours still expose truncation.
+            unavailable.update(stations)
+        records.extend(row for row in rows if isinstance(row, dict) and row.get("icaoId") in stations
+                       and bounded(row.get("lat"), 27, 34) is not None
+                       and bounded(row.get("lon"), -95, -86) is not None
+                       and bounded(row.get("obsTime"), (now - 25 * HOUR).timestamp(), now.timestamp()))
+
+    stations = METAR_STATIONS.split(",")
+    for start in range(0, len(stations), METAR_BATCH_SIZE):
+        fetch(stations[start:start + METAR_BATCH_SIZE])
+    LOG.info("metar records=%s stations=%s incomplete_batches=%s",
+             len(records), len({row["icaoId"] for row in records}), ",".join(sorted(unavailable)) or "none")
+    return deduplicate_metar(records), sorted(unavailable)
+
+
+def deduplicate_metar(records):
+    selected = {}
+    for record in records:
+        key = (record["icaoId"], record["obsTime"])
+        raw = record.get("rawOb") or ""
+        rank = ("COR" in raw.split(), record.get("receiptTime") or "", raw)
+        if key not in selected or rank > selected[key][0]:
+            selected[key] = (rank, record)
+    return [record for _, record in selected.values()]
 
 
 def metar_phase(raw, amount):
-    body = raw.split(" RMK ", 1)[0].split()
-    if any(re.fullmatch(r"[+-]?(?:FZRA|FZDZ)(?:RA|DZ)?", token) for token in body) or "FZFG" in body:
-        return "active", "FZFG" in body
-    snow = any(re.fullmatch(r"[+-]?(?:SH)?(?:SN|SG|PL)(?:SN|SG|PL)?", token) for token in body)
-    rain = any(re.fullmatch(r"[+-]?(?:SH|TS)?(?:RA|DZ)(?:RA|DZ)?", token) for token in body)
-    if snow and rain:
+    if not raw.strip():
         return None, False
-    if snow or rain:
-        return ("snow" if snow else "rain"), False
-    return ("none" if amount == 0 else None), False
+    body, _, remarks = raw.partition(" RMK ")
+    tokens = body.split()
+    fog = "FZFG" in tokens
+    kinds = set()
+    unknown = "PWINO" in remarks.split()
+    for token in tokens:
+        match = re.fullmatch(r"[+-]?(?:(FZ|SH|TS|BL|DR))?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP)+)", token)
+        if not match or match[1] in ("BL", "DR"):
+            continue
+        descriptor, codes = match.groups()
+        for code in re.findall(r"..", codes):
+            if code in ("SN", "SG"):
+                kinds.add("snow")
+            elif code in ("RA", "DZ"):
+                kinds.add("active" if descriptor == "FZ" else "rain")
+            else:
+                unknown = True  # No validated accretion partition for pellets/hail/UP/ice crystals.
+    if unknown or len(kinds) > 1:
+        return None, fog
+    if kinds:
+        return kinds.pop(), fog
+    return ("none" if amount == 0 else None), fog
 
 
-def observations(loc, hours, reports, qpes):
-    stations = [(distance(loc, row), row) for row in reports]
-    stations = [(d, row) for d, row in stations if d <= 40]
+def metar_thermal(row):
+    raw = row.get("rawOb") or ""
+    body, _, remarks = raw.partition(" RMK ")
+    group = re.search(r"(?<!\S)(M?\d{2})/(M?\d{2})\b", body)
+    precision = re.search(r"\bT([01])(\d{3})([01])(\d{3})\b", remarks)
+    decoded = [bounded(row.get(key), low, high) for key, low, high in (
+        ("temp", -65, 58), ("dewp", -85, 42))]
+    flags = []
+    if group:
+        coarse = [int(term.replace("M", "-")) for term in group.groups()]
+        reference = coarse
+        if precision:
+            ats, air, dps, dew = precision.groups()
+            reference = [int(air) / 10 * (-1 if ats == "1" else 1),
+                         int(dew) / 10 * (-1 if dps == "1" else 1)]
+        if (any(abs(a - b) > .61 for a, b in zip(reference, coarse)) or
+                any(value is not None and abs(value - ref) > .61 for value, ref in zip(decoded, reference))):
+            flags.append("METAR decoded and raw temperature/dew point disagree")
+            decoded = [None, None]
+        elif None not in decoded:
+            decoded = reference
+    if None not in decoded and decoded[1] > decoded[0] + .5:
+        flags.append("METAR dew point exceeds air temperature tolerance")
+        decoded = [None, None]
+    cover_codes = {"CLR": 0, "SKC": 0, "NSC": 0, "NCD": 0, "FEW": 0.20,
+                   "SCT": 0.42, "BKN": 0.75, "OVC": 1, "VV": 1}
+    cloud = cover_codes.get(row.get("cover"))
+    if cloud is None:
+        entries = [cover_codes.get(layer.get("cover")) for layer in row.get("clouds") or []
+                   if isinstance(layer, dict)]
+        cloud = max((value for value in entries if value is not None), default=None)
+    wind = bounded(row.get("wspd"), 0, 135)
+    return (*decoded, wind * .514444 if wind is not None else None, cloud), flags
+
+
+def metar_station_coverage(reports, hours):
+    coverage = {station: {"reports": 0, "reported_hours": set(), "usable_hours": set()}
+                for station in METAR_STATIONS.split(",")}
+    for row in reports:
+        bucket = coverage[row["icaoId"]]
+        bucket["reports"] += 1
+        thermal, _ = metar_thermal(row)
+        for hour in hours:
+            age = (hour + HOUR).timestamp() - row["obsTime"]
+            if 0 <= age <= 3300:
+                bucket["reported_hours"].add(hour)
+                if None not in thermal:
+                    bucket["usable_hours"].add(hour)
+    return {station: dict(reports=value["reports"], reported_hours=len(value["reported_hours"]),
+                          usable_hours=len(value["usable_hours"]), expected_hours=len(hours))
+            for station, value in coverage.items()}
+
+
+def observations(loc, hours, reports, qpes, unavailable=()):
+    stations = [(distance(loc, row), row, *metar_thermal(row)) for row in reports]
+    stations = [(d, row, thermal, flags) for d, row, thermal, flags in stations if d <= 40]
+    previous_station = None
     for hour in hours:
-        qpe = qpes.get(hour + HOUR, {})
+        end = hour + HOUR
+        qpe = qpes.get(end, {})
         amount = qpe.get("points", {}).get(loc["code"])
-        reports_near_end = [(d, row) for d, row in stations
-                            if 0 <= (hour + HOUR).timestamp() - row["obsTime"] <= 3300]
-        closest = min(reports_near_end, key=lambda pair: (pair[0], -pair[1]["obsTime"]), default=None)
-        row = closest[1] if closest else {}
+        mark = end.timestamp()
+        candidates = sorted((item for item in stations if 0 <= mark - item[1]["obsTime"] <= 3300),
+                            key=lambda item: (item[0], -item[1]["obsTime"]))
+        complete = next((entry for entry in candidates if None not in entry[2]), None)
+        nearest = candidates[0] if candidates else None
+        chosen = complete or nearest
+        row = chosen[1] if chosen else {}
+        thermal = chosen[2] if chosen else (None,) * 4
         raw = row.get("rawOb") or ""
-        # Prrrr is the report's one-hour amount in hundredths of an inch.
-        match = re.search(r"\bP(\d{4})\b", raw.partition(" RMK ")[2])
-        flags = []
-        maker = qpe.get("product") if amount is not None else None
-        if amount is None and match and closest[0] <= 12:
-            # Report time may precede hour end. Keep this fallback strictly local.
-            if 0 <= (hour + HOUR).timestamp() - row["obsTime"] <= 1200:
-                amount = int(match.group(1)) * 0.254 or None  # P0000 may be trace
-                maker = "METAR one-hour amount" if amount is not None else None
+        flags = list(nearest[3]) if nearest else []
+        if complete and nearest[1]["icaoId"] != row["icaoId"]:
+            flags.append(f"Used {row['icaoId']} because a nearer report from {nearest[1]['icaoId']} failed thermal QC")
+        if not complete:
+            flags.append("No usable nearby METAR for antecedent hour")
+        if unavailable and not complete:
+            flags.append("AWC acquisition incomplete")
+        station = row.get("icaoId")
+        usable_station = station if complete else None
+        switched = bool(previous_station and usable_station and previous_station != usable_station)
+        if switched:
+            flags.append(f"Observation station changed from {previous_station} to {usable_station}")
+        if usable_station:
+            previous_station = usable_station
+
+        remarks = raw.partition(" RMK ")[2]
+        match = re.search(r"\bP(\d{4})\b", remarks)
+        marker = qpe.get("product") if amount is not None else None
+        trace = bool(match and match.group(1) == "0000")
+        if amount is None and match and not trace and chosen[0] <= 12 and mark - row["obsTime"] <= 1200:
+            amount = int(match.group(1)) * .254
+            marker = "METAR one-hour amount"
+        phase, fog = metar_phase(raw, amount)
         if amount is None:
             flags.append("Antecedent precipitation unavailable")
-        if maker == "MultiSensor_QPE_01H_Pass1":
+        if phase is None:
+            flags.append("Antecedent precipitation phase unresolved")
+        if marker == "MultiSensor_QPE_01H_Pass1":
             flags.append("Preliminary MRMS accumulation")
-        phase, fog = metar_phase(raw, amount)
-        if amount == 0 and phase in ("rain", "snow"):
+        if amount == 0 and (trace or phase in ("rain", "snow", "active")):
             amount = None
-            flags.append("METAR precipitation with zero MRMS amount")
-        cover_codes = {"CLR": 0, "SKC": 0, "NSC": 0, "NCD": 0, "FEW": 0.20,
-                       "SCT": 0.42, "BKN": 0.75, "OVC": 1, "VV": 1}
-        cloud = cover_codes.get(row.get("cover"))
-        if cloud is None and row.get("clouds"):
-            entries = [cover_codes.get(layer["cover"]) for layer in row["clouds"]]
-            cloud = max((value for value in entries if value is not None), default=None)
-        wind = bounded(row.get("wspd"), 0, 135)
-        yield dict(air_c=bounded(row.get("temp"), -65, 58), dew_c=bounded(row.get("dewp"), -85, 42),
-                   cloud=cloud, wind_ms=wind * 0.514444 if wind is not None else None,
-                   qpf_mm=amount, phase=phase, freezing_fog=fog, flags=flags,
-                   observation_station=row.get("icaoId"), observation_epoch=row.get("obsTime"),
-                   station_distance_km=round(closest[0], 1) if closest else None, qpe_product=maker,
-                   qpe_url=qpe.get("url") if maker and maker.startswith("MultiSensor") else None)
+            flags.append("METAR precipitation or trace with zero MRMS amount")
+            if trace and phase == "none":
+                phase = None
+        yield dict(zip(THERMAL_FIELDS, thermal), qpf_mm=amount, phase=phase, freezing_fog=fog, flags=flags,
+                   observation_station=station, observation_epoch=row.get("obsTime"),
+                   observation_age_minutes=round((mark - row["obsTime"]) / 60, 1) if chosen else None,
+                   observation_usable=bool(complete), observation_switched=switched,
+                   observation_status=("usable" if complete else "suspect_or_incomplete" if nearest else "missing"),
+                   observation_raw=raw or None, station_distance_km=round(chosen[0], 1) if chosen else None,
+                   qpe_product=marker, qpe_url=qpe.get("url") if marker and marker.startswith("MultiSensor") else None)
 
 
 def mrms_url(end, product, archive=False):
