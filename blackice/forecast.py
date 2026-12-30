@@ -17,10 +17,11 @@ from .sources import (
 HORIZON = 72
 SPINUP = 22  # AviationWeather's rolling 24h history leaves a fetch margin.
 SCHEMA = 2
-MODEL_VERSION = "4.0-experimental.3"
+MODEL_VERSION = "4.0-experimental.4"
+ICING_SCOPE = "precipitation_only"
 SETTINGS = Settings()
 SIGNATURE = hashlib.sha256(json.dumps(
-    [MODEL_VERSION, asdict(SETTINGS), {key: list(value) for key, value in SURFACES.items()}],
+    [MODEL_VERSION, ICING_SCOPE, asdict(SETTINGS), {key: list(value) for key, value in SURFACES.items()}],
     sort_keys=True).encode()).hexdigest()[:16]
 LOG = logging.getLogger(__name__)
 
@@ -167,7 +168,7 @@ def build(now, runtime):
             loc, history, hours, actual, future, previous.get(loc["code"], {}), url, issued)
         point["completeness"] = completeness(point)
         points.append(point)
-    return dict(schema=SCHEMA, model_version=MODEL_VERSION, configuration=SIGNATURE,
+    return dict(schema=SCHEMA, model_version=MODEL_VERSION, configuration=SIGNATURE, icing_scope=ICING_SCOPE,
                 generated_at=now.isoformat(), stale_after_hours=3,
                 timezone="America/Chicago", research_guidance=True,
                 units={"temperature": "degC", "wind": "m/s", "water": "mm water equivalent"},
@@ -180,6 +181,8 @@ def build(now, runtime):
 def validate(document, enforce_coverage=True):
     if document["schema"] != SCHEMA or document["research_guidance"] is not True:
         raise ValueError("Unexpected publication schema")
+    if document.get("icing_scope") != ICING_SCOPE:
+        raise ValueError("Unexpected icing scope; prior vapor-inclusive forecasts cannot be republished")
     generated = utc(document["generated_at"])
     start = generated.replace(minute=0, second=0, microsecond=0)
     points = document["points"]
@@ -210,7 +213,11 @@ def validate(document, enforce_coverage=True):
                     raise ValueError("Invalid risk index/category")
                 if index is None and not value["flags"]:
                     raise ValueError("Unknown risk requires an explanation")
+                if value.get("mechanism") not in (None, "Active icing", "Residual moisture refreezing"):
+                    raise ValueError("Unexpected ice mechanism")
                 budget = value["budget"]
+                if budget and budget["vapor_exchange_mm"] > 1e-10:
+                    raise ValueError("Precipitation-only budget cannot gain atmospheric vapor mass")
                 if budget and (abs(budget["mass_residual_mm"]) > 1e-8
                                or abs(budget["energy_residual_j_m2"]) > 1e-6):
                     raise ValueError("Surface budget failed numerical closure")
