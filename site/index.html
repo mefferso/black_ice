@@ -11,11 +11,10 @@
 </head>
 <body>
   <header class="masthead">
-    <div><p class="region">Southeast Louisiana &amp; Southern Mississippi</p><h1>Road Icing Outlook</h1></div>
+    <div><p class="region">Southeast Louisiana &amp; Southern Mississippi</p><h1>Road Icing Outlook</h1><p class="cycle" id="notice" role="status">Loading forecast…</p></div>
     <div class="product"><span>Black Ice v4</span><a href="./forecast.json" id="json-link" hidden>Forecast JSON ↓</a></div>
   </header>
   <main>
-    <p class="notice" id="notice">Experimental · Unvalidated research guidance · Loading forecast…</p>
     <div class="workspace">
       <section class="map-panel" aria-labelledby="forecast-heading">
         <div class="panel-header">
@@ -53,10 +52,10 @@
       <div id="plots"></div>
       <details id="table" hidden>
         <summary>Hourly values</summary>
-        <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Dominant mechanism</th><th scope="col">Legacy mass index (uncalibrated)</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid mm</th><th scope="col">Frozen water mm</th><th scope="col">Snow SWE mm</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Dominant mechanism</th><th scope="col">Research mass index (uncalibrated)</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid mm</th><th scope="col">Frozen water mm</th><th scope="col">Snow SWE mm</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>
       </details>
     </section>
   </main>
-  <footer>Representative points · Modeled mechanisms, not calibrated severity or probability · WFO LIX area</footer>
+  <footer>Representative points · Experimental precipitation-derived icing guidance · WFO LIX</footer>
 </body>
 </html>
