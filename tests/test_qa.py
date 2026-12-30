@@ -104,6 +104,69 @@ class AuditSources(unittest.TestCase):
         self.assertIsNone(ndfd_hours({"updateTime": future}, [NIGHT], NIGHT)[0])
 
 
+    def test_10_metar_phase_transitions_leave_hourly_amount_unpartitioned(self):
+        qpes = {NIGHT + HOUR: {"product": "MultiSensor_QPE_01H_Pass2",
+                              "points": {LOCATION["code"]: 3.0}}}
+        def weather(minute, code, station="KBTR", **updates):
+            return report(code=station, minute=minute, temp=-3, dewp=-4, wspd=4, cover="OVC",
+                          rawOb=f"SPECI {station} 2109{minute:02d}Z 02004KT {code} OVC007 M03/M04", **updates)
+
+        for early, late in (("-SN", "-FZRA"), ("-FZRA", "-SN")):
+            with self.subTest(order=(early, late)):
+                rows = [weather(53, late), weather(15, early)]
+                actual = next(observations(LOCATION, [NIGHT], rows, qpes))
+                self.assertIsNone(actual["phase"])
+                self.assertEqual(actual["qpf_mm"], 3)
+                self.assertEqual(actual["observation_age_minutes"], 7)
+                self.assertEqual(len(actual["phase_evidence"]), 2)
+                self.assertIn("partition and transition time unresolved", " ".join(actual["flags"]))
+                _, modeled = step(established(-5), actual)
+                self.assertEqual(modeled["budget"]["unresolved_precip_mm"], 3)
+                self.assertEqual(modeled["budget"]["allocated_precip_mm"], 0)
+                self.assertEqual(modeled["snow_swe_mm"], 0)
+                self.assertLess(modeled["ice_mm"], .1)
+                self.assertNotEqual(modeled["category"], "Minimal")
+                self.assertIn("precipitation_phase", modeled["uncertainty"])
+
+        # The accumulation begins just after 09Z. A different nearby station
+        # and the previous accumulation's endpoint cannot contradict KBTR.
+        single = next(observations(LOCATION, [NIGHT], [
+            weather(53, "-SN FZFG"), weather(15, "-SN"), weather(0, "-FZRA"),
+            weather(30, "-FZRA", station="KHDC", lon=LOCATION["lon"] + .05),
+        ], qpes))
+        self.assertEqual(single["phase"], "snow")
+        self.assertTrue(single["freezing_fog"])
+        self.assertEqual(len(single["phase_evidence"]), 2)
+        _, modeled = step(established(-5), single)
+        self.assertEqual(modeled["budget"]["allocated_precip_mm"], 3)
+        self.assertGreater(modeled["snow_swe_mm"], 2.9)
+        self.assertLess(modeled["ice_mm"], .1)
+
+    def test_10_ndfd_unsupported_hydrometeors_veto_recognized_phase(self):
+        for code in ("hail", "ice_crystals", "freezing_spray"):
+            with self.subTest(unsupported=code):
+                wx = [{"weather": "freezing_rain"}, {"weather": code}]
+                self.assertEqual(weather_phase(wx, 3), (None, False))
+                self.assertEqual(weather_phase(wx[::-1], 3), (None, False))
+                self.assertEqual(weather_phase([{"weather": code}], 0), (None, False))
+                _, hours = ndfd_hours({
+                    "updateTime": NIGHT.isoformat(),
+                    "weather": {"values": [{"validTime": NIGHT.isoformat() + "/PT1H", "value": wx}]},
+                    "quantitativePrecipitation": {"uom": "wmoUnit:mm", "values": [
+                        {"validTime": NIGHT.isoformat() + "/PT3H", "value": 9}]},
+                }, [NIGHT], NIGHT)
+                self.assertIsNone(hours[0]["phase"])
+                self.assertEqual(hours[0]["qpf_mm"], 3)
+                self.assertIn(code, " ".join(hours[0]["flags"]))
+                self.assertIn("exact precipitation timing unresolved", " ".join(hours[0]["flags"]))
+                self.assertEqual(hours[0]["ndfd_intervals"]["quantitativePrecipitation"][0]["end"],
+                                 (NIGHT + 3 * HOUR).isoformat())
+
+        self.assertEqual(weather_phase([{"weather": "freezing_rain"}, {"weather": "haze"}], 3), ("active", False))
+        self.assertEqual(weather_phase([{"weather": "blowing_snow"}], 0), ("none", False))
+        self.assertEqual(weather_phase([{"weather": "freezing_fog"}, {"weather": "snow"}], 3), ("snow", True))
+
+
 class AuditModel(unittest.TestCase):
     def test_05_censor_gaps_and_bound_threshold_crossings(self):
         values = [0, None, 80, None, 60, 0]

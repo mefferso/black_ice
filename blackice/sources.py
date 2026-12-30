@@ -137,21 +137,35 @@ def grid_series(properties, key, hours, unit=None, bounds=None, accumulation=Fal
     return output
 
 
-def weather_phase(weather, amount):
+NDFD_PHASE_CODES = {
+    "active": {"freezing_rain", "freezing_drizzle"},
+    "snow": {"snow", "snow_showers", "ice_pellets", "sleet", "snow_grains", "flurries"},
+    "rain": {"rain", "rain_showers", "drizzle", "thunderstorms", "showers"},
+}
+# Official Gridpoint weather codes that do not specify falling precipitation.
+NDFD_NONPRECIPITATION = {"", "blowing_dust", "blowing_sand", "blowing_snow", "fog",
+                         "freezing_fog", "frost", "haze", "ice_fog", "smoke",
+                         "volcanic_ash", "water_spouts"}
+NDFD_SUPPORTED = NDFD_NONPRECIPITATION.union(*NDFD_PHASE_CODES.values())
+
+
+def ndfd_weather_types(weather):
     if not isinstance(weather, list) or not weather or not all(isinstance(row, dict) for row in weather):
+        return None
+    return {str(row.get("weather") or "").lower().replace(" ", "_") for row in weather}
+
+
+def weather_phase(weather, amount):
+    types = ndfd_weather_types(weather)
+    if types is None:
         return None, False
-    types = {str(row.get("weather") or "").lower().replace(" ", "_") for row in weather}
     fog = "freezing_fog" in types
-    kinds = set()
-    if types & {"freezing_rain", "freezing_drizzle"}:
-        kinds.add("active")
-    if types & {"snow", "snow_showers", "ice_pellets", "sleet", "snow_grains", "flurries"}:
-        kinds.add("snow")
-    if types & {"rain", "rain_showers", "drizzle", "thunderstorms", "showers"}:
-        kinds.add("rain")
+    if types - NDFD_SUPPORTED:
+        return None, fog  # Includes hail, ice crystals, freezing spray, and unrecognized codes.
+    kinds = {phase for phase, codes in NDFD_PHASE_CODES.items() if types & codes}
     if len(kinds) == 1:
         return kinds.pop(), fog
-    if kinds or amount or types & {"unknown", "unknown_precipitation", "precipitation"}:
+    if kinds or amount:
         return None, fog
     return "none", fog
 
@@ -188,8 +202,11 @@ def ndfd_hours(properties, hours, now):
             flags.append("NDFD QPF unavailable")
         if phase is None:
             flags.append("Precipitation phase unknown or mixed")
+        unsupported = (ndfd_weather_types(wx) or set()) - NDFD_SUPPORTED
+        if unsupported:
+            flags.append("Unsupported NDFD weather code: " + ", ".join(sorted(unsupported)))
         if qpf:
-            flags.append("NDFD QPF apportioned uniformly across source interval")
+            flags.append("NDFD QPF apportioned uniformly across source interval; exact precipitation timing unresolved")
         if ice and phase != "active":
             flags.append("NDFD ice accumulation with unresolved hourly phase")
             phase = None
@@ -260,9 +277,7 @@ def deduplicate_metar(records):
     return [record for _, record in selected.values()]
 
 
-def metar_phase(raw, amount):
-    if not raw.strip():
-        return None, False
+def metar_weather(raw):
     body, _, remarks = raw.partition(" RMK ")
     tokens = body.split()
     fog = "FZFG" in tokens
@@ -280,7 +295,12 @@ def metar_phase(raw, amount):
                 kinds.add("active" if descriptor == "FZ" else "rain")
             else:
                 unknown = True  # No validated accretion partition for pellets/hail/UP/ice crystals.
-    if unknown or len(kinds) > 1:
+    return kinds, fog, unknown
+
+
+def metar_phase(raw, amount):
+    kinds, fog, unknown = metar_weather(raw)
+    if not raw.strip() or unknown or len(kinds) > 1:
         return None, fog
     if kinds:
         return kinds.pop(), fog
@@ -380,6 +400,24 @@ def observations(loc, hours, reports, qpes, unavailable=()):
             amount = int(match.group(1)) * .254
             marker = "METAR one-hour amount"
         phase, fog = metar_phase(raw, amount)
+        phase_evidence = []
+        if amount is not None and amount > 0 and marker and marker.startswith("MultiSensor") and station:
+            # The phase can transition anywhere inside (start, end], even if the
+            # earlier report is too old to serve as the end-of-hour thermal proxy.
+            window = sorted((source for _, source, _, _ in stations
+                             if source["icaoId"] == station and hour.timestamp() < source["obsTime"] <= mark),
+                            key=lambda source: source["obsTime"])
+            kinds = set()
+            for source in window:
+                source_raw = source.get("rawOb") or ""
+                known, source_fog, _ = metar_weather(source_raw)
+                kinds.update(known)
+                phase_evidence.append(dict(time=datetime.fromtimestamp(source["obsTime"], timezone.utc).isoformat(),
+                                           phases=sorted(known), freezing_fog=source_fog, raw=source_raw))
+            if len(kinds) > 1:
+                phase = None
+                flags.append("Same-station METARs report competing phases within the hourly MRMS window; "
+                             "partition and transition time unresolved")
         if amount is None:
             flags.append("Antecedent precipitation unavailable")
         if phase is None:
@@ -397,7 +435,7 @@ def observations(loc, hours, reports, qpes, unavailable=()):
                    observation_usable=bool(complete), observation_switched=switched,
                    observation_status=("usable" if complete else "suspect_or_incomplete" if nearest else "missing"),
                    observation_raw=raw or None, station_distance_km=round(chosen[0], 1) if chosen else None,
-                   qpe_product=marker, qpe_url=qpe.get("url") if marker and marker.startswith("MultiSensor") else None)
+                   phase_evidence=phase_evidence, qpe_product=marker, qpe_url=qpe.get("url") if marker and marker.startswith("MultiSensor") else None)
 
 
 def mrms_url(end, product, archive=False):

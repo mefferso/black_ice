@@ -17,7 +17,7 @@ from .sources import (
 HORIZON = 72
 SPINUP = 22  # AviationWeather's rolling 24h history leaves a fetch margin.
 SCHEMA = 2
-MODEL_VERSION = "4.0-experimental.2"
+MODEL_VERSION = "4.0-experimental.3"
 SETTINGS = Settings()
 SIGNATURE = hashlib.sha256(json.dumps(
     [MODEL_VERSION, asdict(SETTINGS), {key: list(value) for key, value in SURFACES.items()}],

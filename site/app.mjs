@@ -38,7 +38,7 @@ function setFreshness() {
   const readiness = forecast.readiness;
   const coverage = {abstain: 'Insufficient regional coverage · Withhold area-wide timing',
     degraded: 'Degraded coverage', review_coverage: 'Coverage review available'}[readiness.status];
-  $('notice').textContent = ['Unvalidated research guidance', status, coverage, 'Generated ' + issue,
+  $('notice').textContent = ['Experimental · Unvalidated research guidance', status, coverage, 'Generated ' + issue,
     ...(missing ? [`NDFD unavailable at ${missing} of ${forecast.points.length} points`] : []),
     ...readiness.reasons].join(' · ');
 }
@@ -325,7 +325,7 @@ async function refresh() {
     setFreshness();
   } catch (error) {
     if (forecast) setFreshness();
-    else $('notice').textContent = 'Unvalidated research guidance · Forecast unavailable';
+    else $('notice').textContent = 'Experimental · Unvalidated research guidance · Forecast unavailable';
     console.warn(error.message);
   }
 }

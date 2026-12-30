@@ -32,3 +32,21 @@ Counts summarize output differences at a common numeric cutoff and cannot establ
 - **Pascagoula** — At 19–20Z January 23, both corrected surfaces remained Unknown. The legacy and wet/freezing comparators indicated no signal, while Storm Events documents a crash attributed to an ice patch in southern Jackson County at 19:08Z. The case remains a missed elevated signal. The point, airport, crash and potential road treatment differ in space and exposure. [NCEI Event 1242817](https://www.ncdc.noaa.gov/stormevents/eventdetails.jsp?id=1242817)
 
 The complete suite includes cold-dry, radiational cooling, freezing rain and fog, post-rain freezing, snowmelt and refreezing, plus the audit's data and display fixtures. Run `python -m tools.replay_january` with the repository dependencies and Node.js. The tool materializes the audited code from Git and writes provenance and all comparisons to `runtime/replay/results.json`. This is observation-forced verification of behavior with final data. Forecast skill, lead-time errors and impact calibration require multi-event evaluation against pavement measurements and archived forecasts as issued. No coefficients were fitted to this storm.
+
+## Issue #10 and matched 96-hour replay
+
+Dom's conditional verification recorded no positive-QPE hours with two known precipitation phases in the five-site audit. Several hours had earlier snow and a later report without a resolvable phase. The earlier snow report alone was insufficient to allocate those totals. The defect was reproduced with a synthetic 3 mm total and two KBTR reports, at 09:15Z and 09:53Z. In the prior version, the last report controlled the entire total, which produced 2.965 mm of glaze if freezing rain came last and 0.011 mm if snow came last. [Issue #10](https://github.com/mefferso/black_ice/issues/10)
+
+The fix considers reports from the selected station within the MRMS accumulation window, including SPECI, and retains the measured hourly amount as unresolved when the known phases compete. The report nearest the end still supplies the thermal estimate. The actual phase report times and source window are available in the forecast provenance. Hail, ice crystals, freezing spray, and unrecognized NDFD types now prevent assignment to a supported precipitation phase. Fog, haze, and other observations without falling precipitation can coexist with a resolved phase, and freezing fog remains independent of precipitation mass.
+
+The local matched rerun used Jan 20 00Z to Jan 24 00Z and reproduced the audit's qualitative result. Final bridge and road model outputs were unchanged from the pre-fix build for all 480 site-hours. The quantitative figures below are from the local rerun.
+
+| Point | Usable thermal hours | Legacy score ≥35 | Wet/freezing true / unknown | Audited v4 bridge / road ≥35 | Final bridge / road ≥35 | Final bridge / road unknown |
+|---|---:|---:|---:|---:|---:|---:|
+| Gulfport | 96 | 25 | 10 / 3 | 49 / 51 | 22 / 20 | 50 / 61 |
+| Pascagoula | 96 | 14 | 3 / 15 | 16 / 19 | 16 / 19 | 76 / 36 |
+| Baton Rouge | 96 | 20 | 10 / 1 | 50 / 51 | 20 / 21 | 34 / 31 |
+| Hammond | 96 | 31 | 8 / 1 | 23 / 20 | 23 / 20 | 35 / 43 |
+| Downtown New Orleans | 74 | 14 | 4 / 38 | 27 / 29 | 0 / 28 | 63 / 63 |
+
+The first table includes 24 extra hours, through Jan 25 00Z. Compare counts only over matched windows and the same treatment of missing data. The local binary comparator requires positive same-hour QPE, a resolved precipitation phase and air ≤0 °C. Legacy scores come from its observed-weather flag with PoP unavailable. Neither scores past ice like the surface model, so their totals measure different forecast behaviors. [Reproduction tool](../tools/replay_january.py)
