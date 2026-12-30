@@ -2,7 +2,10 @@ from datetime import datetime, timezone
 from dataclasses import asdict
 import unittest
 
-from blackice.forecast import SCHEMA, episodes, point_forecast, validate
+from blackice.forecast import ICING_SCOPE, SCHEMA, SIGNATURE, episodes, load_state, point_forecast, validate
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import json
 from blackice.model import State, SURFACES, advance
 from blackice.sources import HOUR, LOCATIONS, grid_series, metar_phase, ndfd_hours, utc, weather_phase
 
@@ -62,17 +65,57 @@ class Science(unittest.TestCase):
         _, cold = step(established(-4), forcing(-4, -22))
         self.assertEqual(cold["index"], 0)
 
-    def test_frost_without_precipitation(self):
-        _, frost = step(established(-3), forcing(-1, -1.2, wind=2))
-        self.assertGreater(frost["ice_mm"], 0)
-        self.assertEqual(frost["mechanism"], "Frost or vapor deposition")
+    def test_dry_radiational_cooling_never_creates_ice_or_liquid(self):
+        for mode in SURFACES:
+            state = established(-3)
+            for hour in range(12):
+                state, result = step(state, forcing(-1, -1.2, wind=2), mode, NIGHT + hour * HOUR)
+                self.assertEqual(result["index"], 0)
+                self.assertEqual(result["ice_mm"], 0)
+                self.assertEqual(result["liquid_mm"], 0)
+                self.assertEqual(result["budget"]["vapor_exchange_mm"], 0)
+                self.assertAlmostEqual(result["budget"]["mass_residual_mm"], 0)
+                self.assertIsNone(result["mechanism"])
+            # No excluded dew/ice can later thaw, contaminate the film, and refreeze.
+            state, thaw = step(state, forcing(8, 8), mode, DAY)
+            state, refrozen = step(state, forcing(-6, -6), mode, NIGHT)
+            self.assertEqual(thaw["liquid_mm"], 0)
+            self.assertEqual(refrozen["ice_mm"], 0)
+
+    def test_condensation_cannot_seed_a_later_precipitation_ice_event(self):
+        state, warm = step(established(1), forcing(7, 7, cloud=1))
+        self.assertEqual(warm["liquid_mm"], 0)
+        self.assertEqual(warm["budget"]["vapor_exchange_mm"], 0)
+        for hour in range(6):
+            state, cold = step(state, forcing(-5, -5), when=NIGHT + hour * HOUR)
+        self.assertEqual(cold["index"], 0)
+
+    def test_prior_vapor_inclusive_checkpoint_is_rejected(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            path.write_text(json.dumps({"signature": "old-vapor-model", "points": {"old": {"frost": 1, "liquid": .5}}}))
+            self.assertEqual(load_state(path), {})
+            path.write_text(json.dumps({"signature": SIGNATURE, "points": {"new": {}}}))
+            self.assertEqual(load_state(path), {"new": {}})
+
+    def test_no_precipitation_does_not_create_a_timing_episode(self):
+        weather = forcing(-1, -1, wind=2)
+        initial = {NIGHT.isoformat(): {name: asdict(established(-3)) for name in SURFACES}}
+        axis = [NIGHT + (i+1)*HOUR for i in range(8)]
+        point, _ = point_forecast(LOCATION,[NIGHT],axis,[weather],[weather]*8,initial,None,None)
+        for mode in SURFACES:
+            self.assertEqual(point["episodes"][mode], [])
+            self.assertTrue(all(row[mode]["index"] == 0 for row in point["hours"]))
 
     def test_freezing_rain_drizzle_and_fog(self):
         self.assertEqual(weather_phase([{"weather": "freezing drizzle"}], .05), ("active", False))
         _, rain = step(established(-5), forcing(-4, -6, qpf=.6, phase="active"))
         self.assertEqual(rain["mechanism"], "Active icing")
         _, fog = step(established(-4), forcing(-1, -1, phase="none", fog=True))
-        self.assertEqual(fog["mechanism"], "Active icing")
+        self.assertIsNone(fog["mechanism"])
+        self.assertIsNone(fog["index"])
+        self.assertEqual(fog["ice_mm"], 0)
+        self.assertIn("accretion_unresolved", fog["uncertainty"])
         _, unresolved = step(established(-1), forcing(-1, -18, phase="active"))
         self.assertEqual(unresolved["category"], "Unknown")
 
@@ -131,7 +174,7 @@ class Science(unittest.TestCase):
 
     def test_publication_coverage_gate(self):
         with self.assertRaisesRegex(ValueError, "all legacy"):
-            validate(dict(schema=SCHEMA, research_guidance=True, generated_at=NIGHT.isoformat(), points=[]))
+            validate(dict(schema=SCHEMA, icing_scope=ICING_SCOPE, research_guidance=True, generated_at=NIGHT.isoformat(), points=[]))
 
 
 class Sources(unittest.TestCase):
