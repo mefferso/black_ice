@@ -1,0 +1,164 @@
+from datetime import datetime, timezone
+from dataclasses import asdict
+import unittest
+
+from blackice.forecast import episodes, point_forecast, validate
+from blackice.model import State, SURFACES, advance
+from blackice.sources import HOUR, LOCATIONS, grid_series, metar_phase, ndfd_hours, utc, weather_phase
+
+NIGHT = datetime(2025, 1, 21, 9, tzinfo=timezone.utc)
+DAY = NIGHT.replace(hour=18)
+LOCATION = LOCATIONS[0]
+
+
+def forcing(air=0, dew=-5, wind=2, cloud=0, qpf=0, phase="none", fog=False):
+    return dict(air_c=air, dew_c=dew, wind_ms=wind, cloud=cloud,
+                qpf_mm=qpf, phase=phase, freezing_fog=fog, flags=[])
+
+
+def established(pavement, substrate=None, **values):
+    return State(pavement, pavement if substrate is None else substrate,
+                 thermal_hours=24, moisture_uncertain=False, **values)
+
+
+def step(state, weather, mode="bridge", when=NIGHT):
+    return advance(state, weather, when, LOCATION, SURFACES[mode])
+
+
+class Science(unittest.TestCase):
+    def test_rain_before_freeze(self):
+        state, wet = step(established(6), forcing(6, 5, qpf=1, phase="rain", cloud=1))
+        self.assertGreater(wet["liquid_mm"], .1)
+        for hour in range(6):
+            state, frozen = step(state, forcing(-6, -7), when=NIGHT + hour * HOUR)
+        self.assertGreater(frozen["ice_mm"], 0)
+        self.assertEqual(frozen["mechanism"], "Residual moisture refreezing")
+
+    def test_rapid_temperature_drop_thermal_lag(self):
+        weather = forcing(-7, -10, wind=5)
+        _, bridge = step(established(3, 7), weather)
+        _, road = step(established(3, 7), weather, "road")
+        self.assertLess(bridge["pavement_c"], road["pavement_c"])
+        self.assertGreater(road["pavement_c"], -7)
+
+    def test_clear_versus_cloudy_night(self):
+        _, clear = step(established(1), forcing(1, 0, cloud=0))
+        _, cloudy = step(established(1), forcing(1, 0, cloud=1))
+        self.assertLess(clear["pavement_c"], cloudy["pavement_c"])
+
+    def test_bridge_ice_above_freezing_air(self):
+        weather = forcing(1.2, -1.5, wind=.4)
+        bridge = established(.2, 6, liquid=.5)
+        road = established(1.5, 9, liquid=.5)
+        for hour in range(3):
+            bridge, deck = step(bridge, weather, when=NIGHT + hour * HOUR)
+            road, grade = step(road, weather, "road", NIGHT + hour * HOUR)
+        self.assertLess(deck["pavement_c"], 0)
+        self.assertGreater(deck["ice_mm"], 0)
+        self.assertGreater(grade["pavement_c"], 0)
+        self.assertEqual(grade["ice_mm"], 0)
+
+    def test_cold_dry(self):
+        _, cold = step(established(-4), forcing(-4, -22))
+        self.assertEqual(cold["index"], 0)
+
+    def test_frost_without_precipitation(self):
+        _, frost = step(established(-3), forcing(-1, -1.2, wind=2))
+        self.assertGreater(frost["ice_mm"], 0)
+        self.assertEqual(frost["mechanism"], "Frost or vapor deposition")
+
+    def test_freezing_rain_drizzle_and_fog(self):
+        self.assertEqual(weather_phase([{"weather": "freezing drizzle"}], .05), ("active", False))
+        _, rain = step(established(-5), forcing(-4, -6, qpf=.6, phase="active"))
+        self.assertEqual(rain["mechanism"], "Active icing")
+        _, fog = step(established(-4), forcing(-1, -1, phase="active", fog=True))
+        self.assertEqual(fog["mechanism"], "Active icing")
+        _, unresolved = step(established(-1), forcing(-1, -18, phase="active"))
+        self.assertEqual(unresolved["category"], "Unknown")
+
+    def test_snow_melts_then_refreezes(self):
+        state, melted = step(established(1, 1, snow=.8), forcing(4, 2), when=DAY)
+        self.assertGreater(melted["liquid_mm"], 0)
+        for hour in range(4):
+            state, frozen = step(state, forcing(-5, -7), when=NIGHT + hour * HOUR)
+        self.assertGreater(frozen["ice_mm"], 0)
+
+    def test_prolonged_cold_retains_ice(self):
+        state = established(-8, refreezing=.6)
+        weather = forcing(-8, -8, wind=0, cloud=1)
+        for hour in range(36):
+            state, output = step(state, weather, when=NIGHT + hour * HOUR)
+        self.assertGreater(output["ice_mm"], .3)
+
+    def test_daytime_solar_warming(self):
+        weather = forcing(1, -.2)
+        _, daylight = step(established(1), weather, when=DAY)
+        _, night = step(established(1), weather)
+        self.assertGreater(daylight["pavement_c"], night["pavement_c"])
+
+    def test_missing_and_stale_are_unknown(self):
+        state, output = step(established(-1, refreezing=.4), forcing(air=None))
+        self.assertIsNone(output["index"])
+        self.assertGreater(state.refreezing, 0)
+        self.assertTrue(state.moisture_uncertain)
+        _, missing_qpf = step(established(-1), forcing(-1, -10, qpf=None))
+        self.assertEqual(missing_qpf["category"], "Unknown")
+        stale, rows = ndfd_hours({"updateTime": (NIGHT - 14 * HOUR).isoformat()}, [NIGHT], NIGHT)
+        self.assertIsNone(stale)
+        self.assertIsNone(rows[0]["air_c"])
+
+    def test_observed_state_continuity_and_no_forecast_feedback(self):
+        initial = {NIGHT.isoformat(): {name: asdict(established(-5, refreezing=.6)) for name in SURFACES}}
+        weather = forcing(-6, -6, cloud=1)
+        _, checkpoint = point_forecast(LOCATION, [NIGHT], [NIGHT + HOUR], [weather],
+                                        [forcing(30, 20)], initial, None, None)
+        self.assertGreater(checkpoint[(NIGHT + HOUR).isoformat()]["bridge"]["refreezing"], .55)
+        next_cycle, _ = point_forecast(LOCATION, [NIGHT + HOUR], [NIGHT + 2 * HOUR], [weather],
+                                       [weather], checkpoint, None, None)
+        self.assertGreater(next_cycle["hours"][0]["bridge"]["ice_mm"], .55)
+
+    def test_risk_window_does_not_invent_end_in_missing_data(self):
+        rows = [dict(valid_time=(NIGHT + i * HOUR).isoformat(), bridge={"index": value})
+                for i, value in enumerate([60, 78, None, 45, 0])]
+        first, second = episodes(rows, "bridge")
+        self.assertEqual(first["peak_index"], 78)
+        self.assertTrue(first["start_censored"])
+        self.assertIsNone(first["ending"])
+        self.assertEqual(second["ending"], rows[4]["valid_time"])
+
+    def test_publication_coverage_gate(self):
+        with self.assertRaisesRegex(ValueError, "all legacy"):
+            validate(dict(schema=1, research_guidance=True, generated_at=NIGHT.isoformat(), points=[]))
+
+
+class Sources(unittest.TestCase):
+    def test_interval_totals_and_coverage(self):
+        data = {"qpf": {"uom": "wmoUnit:mm",
+                        "values": [{"validTime": NIGHT.isoformat() + "/PT6H", "value": 12}]}}
+        axis = [NIGHT + i * HOUR for i in range(7)]
+        self.assertEqual(grid_series(data, "qpf", axis, "mm", (0, 100), True), [2] * 6 + [None])
+        self.assertEqual(grid_series(data, "qpf", axis, "cm", (0, 100), True), [None] * 7)
+
+    def test_pop_is_not_precipitation_or_phase(self):
+        _, rows = ndfd_hours({
+            "updateTime": NIGHT.isoformat(),
+            "probabilityOfPrecipitation": {"uom": "wmoUnit:percent", "values": [
+                {"validTime": NIGHT.isoformat() + "/PT1H", "value": 90}]},
+            "weather": {"values": [{"validTime": NIGHT.isoformat() + "/PT1H",
+                                    "value": [{"weather": None}]}]},
+        }, [NIGHT], NIGHT)
+        self.assertEqual(rows[0]["pop"], 90)
+        self.assertIsNone(rows[0]["qpf_mm"])
+
+    def test_metar_distinguishes_snow_and_freezing_fog(self):
+        self.assertEqual(metar_phase("METAR KPQL +SN RMK AO2", 3), ("snow", False))
+        self.assertEqual(metar_phase("METAR KPQL FZFG RMK AO2", 0), ("active", True))
+        self.assertEqual(metar_phase("METAR KPQL CLR RMK AO2", 1), (None, False))
+
+    def test_time_parse_requires_offset(self):
+        with self.assertRaises(ValueError):
+            utc("2025-01-01T00:00:00")
+
+
+if __name__ == "__main__":
+    unittest.main()
