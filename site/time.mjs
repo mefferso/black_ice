@@ -16,7 +16,6 @@ export const formatInterval = (start, end) => start === end ? formatTime(end)
  * modeled reservoir, not a verified road condition or exclusive water source. */
 export const icingSignals = {
   none: {symbol: '0', label: 'No modeled ice signal', color: '#dce7ee'},
-  frost: {symbol: 'F', label: 'Frost / deposition dominant', color: '#b5d8ed'},
   refreeze: {symbol: 'R', label: 'Liquid refreezing dominant', color: '#efb75b'},
   active: {symbol: 'A', label: 'Active icing dominant', color: '#d8b3e4'},
   unspecified: {symbol: 'I', label: 'Ice mechanism unresolved', color: '#ced5e1'},
@@ -24,10 +23,9 @@ export const icingSignals = {
 };
 
 export function icingSignal(risk) {
-  if (!Number.isFinite(risk.index)) return icingSignals.unknown;
+  if (!Number.isFinite(risk.index) || risk.mechanism === 'Frost or vapor deposition') return icingSignals.unknown;
   if (risk.index <= 0) return icingSignals.none;
   return ({
-    'Frost or vapor deposition': icingSignals.frost,
     'Residual moisture refreezing': icingSignals.refreeze,
     'Active icing': icingSignals.active,
   })[risk.mechanism] || icingSignals.unspecified;
@@ -45,3 +43,6 @@ export function precipitationEvidence(point, hour) {
   return {antecedent, forecast, dryInputs: Boolean(point.antecedent?.length) &&
     !antecedent.missing && !forecast.missing && antecedent.total === 0 && forecast.total === 0};
 }
+
+/** Do not consume an older vapor-inclusive publication under a precipitation-only display. */
+export const isPrecipitationOnly = publication => publication?.icing_scope === 'precipitation_only';
