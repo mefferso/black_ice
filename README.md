@@ -29,3 +29,11 @@ The original Apps Script files are in [legacy](legacy). They are executable fixt
 - [Scientific QA remediation and January 2025 comparison](docs/qa-remediation.md)
 - [Pavement observation feasibility](docs/pavement-observations.md)
 - [Initial v4 validation record](docs/validation.md)
+
+## Development and project continuity
+
+- [Development roadmap and phase tracker index](ROADMAP.md) — start here for current priorities.
+- [Developer instructions](AGENTS.md)
+- [Independent retrospective audit](docs/retrospective-audit.md)
+- [Validation protocol](docs/validation-protocol.md) (proposed, not yet executed)
+- [Decision log](docs/decisions.md) · [Current handoff](docs/handoff.md) · [Changelog](CHANGELOG.md)

@@ -1,0 +1,20 @@
+# Black Ice — current handoff
+Updated 2026-12-31 CST, organizational setup.
+
+Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LIX bridge/road icing model, Python backend (NDFD, MRMS, AWC METAR), vanilla JS/Leaflet GitHub Pages, hourly Actions and as-issued archive. Production: https://mefferso.github.io/black_ice/.
+
+**First action in fresh session:** Inspect current main, branches, open PRs/issues, workflow logs and roadmap before changing code. This snapshot can become stale.
+
+## Completed / verified
+- v4 QA issues #2–#10 closed historically; docs/qa-remediation.md records previous work. #12 precipitation-only scope, #13 UI updates merged at `112a8eb3feafef8d6364cd284b56379707ef13ae` (verified merge, not a new browser test).
+- Retrospective at 0d79017: 37 Python + 13 JS tests independently passed, additional controlled reproductions, recent workflow coverage 4162/4320; no local pavement skill validation. See retrospective-audit.md.
+- Organizational work: 20 individual issues #14–#33, phase tracker issues #34–#38, canonical ROADMAP.md, developer rules, decision log, validation protocol and this handoff. No production code changed or forecast deploy requested as part of organization.
+
+## Next eligible work
+Phase 1 tracker #34. Await owner direction to begin implementation; recommended first #14 scheduling/current valid hour, #15 missing thermal gap recovery, #16 unsupported prior METAR phase, followed by #17 zero-QPF policy, #18 checkpoint/cache/provenance, #19 CI/schema/monitoring. Submit focused PR(s), tests, independently reviewed by Dom. Do not begin broad P2–P5 implementation early. Phase completion requires recorded evidence and owner approval.
+
+## Critical constraints / pitfalls
+Precipitation-only including no positive vapor contribution via later refreeze; use SI internally, inches/Fahrenheit on UI, UTC computation, Central display; separate roads/bridges, unknown vs zero, no calibrated severity or traction claim; preserve legacy, checkpoint observation-only, mass/energy closure, full QPE provenance and as-issued archives. No shortcut around verified data sourcing or actual operational freshness. Phase 0 already merged; don't recreate it. No local RWIS coverage or skill claimed. The audit did not independently rerun NOAA live forcing/new replay. Read AGENTS.md, ROADMAP.md, method, decisions and validation protocol.
+
+## Open and uncertain
+All P1–P5 tasks proposed in issues, not implemented. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
