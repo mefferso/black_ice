@@ -2,7 +2,6 @@
 import csv
 import hashlib
 import json
-from collections import Counter
 from pathlib import Path
 import sys
 
@@ -18,7 +17,6 @@ for station in sorted({r['station'] for r in rows}):
     for i in range(4):
         key = f'tfs{i}'
         valid = [r for r in subset if r[key] not in ('', 'M', 'NA')]
-        channels[key] = dict(observed=len(valid), missing=len(subset)-len(valid),
-                             conditions=dict(Counter(r[key+'_text'] for r in valid)))
+        channels[key] = dict(observed=len(valid), missing=len(subset)-len(valid))
     summary[station] = dict(rows=len(subset), channels=channels)
 print(json.dumps(dict(rows=len(rows), sites=summary), indent=2))
