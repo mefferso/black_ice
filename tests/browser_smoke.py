@@ -35,11 +35,15 @@ def main():
                 expect(page.locator("#notice")).to_contain_text("Partial coverage")
                 expect(page.locator(".leaflet-marker-icon")).to_have_count(30)
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-                assert page.locator("#map").evaluate("""map => Array.from(
-                    map.querySelectorAll('.leaflet-marker-icon')).every(marker => {
-                    const a = map.getBoundingClientRect(), b = marker.getBoundingClientRect();
-                    return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom;
-                })""")
+                page.wait_for_function("""() => {
+                    const map = document.getElementById('map');
+                    const a = map.getBoundingClientRect();
+                    const markers = [...map.querySelectorAll('.leaflet-marker-icon')];
+                    return markers.length === 30 && markers.every(marker => {
+                        const b = marker.getBoundingClientRect();
+                        return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom;
+                    });
+                }""")
                 expect(page.locator("#hour-detail")).to_contain_text("0.25 in")
                 expect(page.locator("#hour-detail")).to_contain_text("<0.001 in")
                 expect(page.locator("figcaption").last).to_have_text("Surface water (in)")
