@@ -25,7 +25,7 @@
 Pre-release acceptance and initial production verification are complete. Subsequent successful publication intervals and live recovery remain under observation.
 
 ### Phase 2 — Independent scientific validation · [tracker #35](https://github.com/mefferso/black_ice/issues/35)
-**Owner authorized Phase 2 research.** Issue #20 remains open for Gulf Coast observations and historical mounting verification. Issue #21 proposes a multi-event protocol and a small reproducible Iowa/MADIS pilot for independent review. Phase 1 operational monitoring continues separately. #22 follows a reviewed frozen protocol and usable truth data.
+**Owner authorized Phase 2 research.** The #21 protocol was independently accepted at `b0a6e3e`; Dom independently accepted the development-only cohort at `b397249` in #55; it freezes weather-nominated development partitions and documents a small Iowa temperature cohort. The owner authorized consolidating #54 (including #53) and #55. Prioritize metadata and archive availability inquiries for the documented LADOTD pilot before further sampling. Issue #20 remains open for Gulf Coast observations, historical mounting/cadence, QC, treatment and permissions. The current samples are descriptive only, with no scored model comparisons or verified binary icing truth. Phase 1 operational monitoring continues separately. #22 remains blocked pending eligible observations, review and owner direction.
 
 | ID | Issue | Work item |
 | --- | --- | --- |

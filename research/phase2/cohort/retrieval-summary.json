@@ -1,0 +1,605 @@
+{
+  "registry_commit": "93cb08515ee2072f68cb24f5e5a097aeff80ae91",
+  "protocol_commit": "b0a6e3edf33b61bb44f36a9196dbdd046fee8e57",
+  "exports": [
+    {
+      "name": "jan2024",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/rwis.py?network=IA_RWIS&src=atmos&stations=RAMI4%2CRCII4%2CERYI4&sts=2024-01-08T00%3A00Z&ets=2024-01-16T03%3A00Z&tz=UTC&what=txt&delim=comma&gis=true",
+      "sha256": "157499075a6cb2ac78e729aa337363afe8c6c648414f415aa7d1f2ba9898d124",
+      "retrieved_rows": 2336,
+      "candidate_sites": [
+        "RAMI4",
+        "RCII4",
+        "ERYI4"
+      ],
+      "excluded_station_row_counts": {},
+      "station_time_duplicates": 0,
+      "candidate_window_utc_start_inclusive_end_exclusive": [
+        "2024-01-08T22:00:00",
+        "2024-01-13T03:00:00"
+      ],
+      "stations": {
+        "ERYI4": {
+          "guard_window_rows": 585,
+          "candidate_window_rows": 303,
+          "channels": {
+            "tfs0": {
+              "guard_window_numeric_temperature_rows": 413,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 172
+              },
+              "candidate_window_numeric_temperature_rows": 230,
+              "observed_gap_minutes": {
+                "count": 412,
+                "median": 20.0,
+                "frequency": {
+                  "5": 2,
+                  "10": 20,
+                  "15": 56,
+                  "20": 170,
+                  "25": 58,
+                  "30": 18,
+                  "35": 4,
+                  "40": 41,
+                  "45": 8,
+                  "50": 4,
+                  "55": 6,
+                  "60": 8,
+                  "65": 1,
+                  "70": 2,
+                  "80": 8,
+                  "85": 1,
+                  "105": 1,
+                  "190": 1,
+                  "200": 2,
+                  "220": 1
+                },
+                "min": 5,
+                "max": 220
+              }
+            },
+            "tfs1": {
+              "guard_window_numeric_temperature_rows": 414,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 171
+              },
+              "candidate_window_numeric_temperature_rows": 230,
+              "observed_gap_minutes": {
+                "count": 413,
+                "median": 20,
+                "frequency": {
+                  "5": 2,
+                  "10": 20,
+                  "15": 56,
+                  "20": 170,
+                  "25": 58,
+                  "30": 18,
+                  "35": 4,
+                  "40": 41,
+                  "45": 9,
+                  "50": 4,
+                  "55": 6,
+                  "60": 9,
+                  "65": 1,
+                  "70": 2,
+                  "80": 8,
+                  "85": 1,
+                  "190": 1,
+                  "200": 2,
+                  "220": 1
+                },
+                "min": 5,
+                "max": 220
+              }
+            },
+            "tfs2": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 585
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            },
+            "tfs3": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 585
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            }
+          }
+        },
+        "RAMI4": {
+          "guard_window_rows": 1312,
+          "candidate_window_rows": 666,
+          "channels": {
+            "tfs0": {
+              "guard_window_numeric_temperature_rows": 1312,
+              "guard_window_missing_or_nonnumeric_categories": {},
+              "candidate_window_numeric_temperature_rows": 666,
+              "observed_gap_minutes": {
+                "count": 1311,
+                "median": 10,
+                "frequency": {
+                  "5": 456,
+                  "10": 706,
+                  "15": 132,
+                  "20": 12,
+                  "25": 3,
+                  "30": 2
+                },
+                "min": 5,
+                "max": 30
+              }
+            },
+            "tfs1": {
+              "guard_window_numeric_temperature_rows": 1308,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 4
+              },
+              "candidate_window_numeric_temperature_rows": 666,
+              "observed_gap_minutes": {
+                "count": 1307,
+                "median": 10,
+                "frequency": {
+                  "5": 454,
+                  "10": 703,
+                  "15": 131,
+                  "20": 12,
+                  "25": 4,
+                  "30": 3
+                },
+                "min": 5,
+                "max": 30
+              }
+            },
+            "tfs2": {
+              "guard_window_numeric_temperature_rows": 1309,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 3
+              },
+              "candidate_window_numeric_temperature_rows": 666,
+              "observed_gap_minutes": {
+                "count": 1308,
+                "median": 10.0,
+                "frequency": {
+                  "5": 454,
+                  "10": 704,
+                  "15": 132,
+                  "20": 12,
+                  "25": 3,
+                  "30": 3
+                },
+                "min": 5,
+                "max": 30
+              }
+            },
+            "tfs3": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 1312
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            }
+          }
+        },
+        "RCII4": {
+          "guard_window_rows": 439,
+          "candidate_window_rows": 281,
+          "channels": {
+            "tfs0": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 439
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            },
+            "tfs1": {
+              "guard_window_numeric_temperature_rows": 50,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 389
+              },
+              "candidate_window_numeric_temperature_rows": 39,
+              "observed_gap_minutes": {
+                "count": 49,
+                "median": 65,
+                "frequency": {
+                  "5": 4,
+                  "10": 5,
+                  "15": 2,
+                  "20": 1,
+                  "25": 1,
+                  "30": 2,
+                  "35": 1,
+                  "40": 1,
+                  "50": 2,
+                  "55": 2,
+                  "60": 1,
+                  "65": 4,
+                  "70": 7,
+                  "75": 2,
+                  "80": 2,
+                  "105": 1,
+                  "110": 1,
+                  "130": 2,
+                  "135": 1,
+                  "140": 2,
+                  "155": 1,
+                  "190": 1,
+                  "205": 1,
+                  "255": 1,
+                  "285": 1
+                },
+                "min": 5,
+                "max": 285
+              }
+            },
+            "tfs2": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 439
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            },
+            "tfs3": {
+              "guard_window_numeric_temperature_rows": 439,
+              "guard_window_missing_or_nonnumeric_categories": {},
+              "candidate_window_numeric_temperature_rows": 281,
+              "observed_gap_minutes": {
+                "count": 438,
+                "median": 10.0,
+                "frequency": {
+                  "5": 149,
+                  "10": 241,
+                  "15": 39,
+                  "20": 6,
+                  "25": 1,
+                  "30": 2
+                },
+                "min": 5,
+                "max": 30
+              }
+            }
+          }
+        }
+      },
+      "interpretation": "Raw nonmissing sensor temperature counts only. No per-value QC, mounting continuity, treatment, or binary surface truth is inferred. Condition strings are not summarized as icing labels."
+    },
+    {
+      "name": "mar2024",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/rwis.py?network=IA_RWIS&src=atmos&stations=RAMI4&sts=2024-03-21T10%3A00Z&ets=2024-03-25T20%3A00Z&tz=UTC&what=txt&delim=comma&gis=true",
+      "sha256": "5c212aaf972b8714dfef7fbe42ec90e9d2f0a6231df699a65fbe98bd184c9441",
+      "retrieved_rows": 762,
+      "candidate_sites": [
+        "RAMI4"
+      ],
+      "excluded_station_row_counts": {},
+      "station_time_duplicates": 0,
+      "candidate_window_utc_start_inclusive_end_exclusive": [
+        "2024-03-22T08:00:00",
+        "2024-03-22T20:00:00"
+      ],
+      "stations": {
+        "RAMI4": {
+          "guard_window_rows": 762,
+          "candidate_window_rows": 87,
+          "channels": {
+            "tfs0": {
+              "guard_window_numeric_temperature_rows": 761,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 1
+              },
+              "candidate_window_numeric_temperature_rows": 87,
+              "observed_gap_minutes": {
+                "count": 760,
+                "median": 10.0,
+                "frequency": {
+                  "5": 314,
+                  "10": 422,
+                  "15": 8,
+                  "20": 8,
+                  "25": 3,
+                  "30": 2,
+                  "35": 1,
+                  "40": 1,
+                  "70": 1
+                },
+                "min": 5,
+                "max": 70
+              }
+            },
+            "tfs1": {
+              "guard_window_numeric_temperature_rows": 761,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 1
+              },
+              "candidate_window_numeric_temperature_rows": 87,
+              "observed_gap_minutes": {
+                "count": 760,
+                "median": 10.0,
+                "frequency": {
+                  "5": 314,
+                  "10": 422,
+                  "15": 8,
+                  "20": 8,
+                  "25": 3,
+                  "30": 2,
+                  "35": 1,
+                  "40": 1,
+                  "70": 1
+                },
+                "min": 5,
+                "max": 70
+              }
+            },
+            "tfs2": {
+              "guard_window_numeric_temperature_rows": 761,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 1
+              },
+              "candidate_window_numeric_temperature_rows": 87,
+              "observed_gap_minutes": {
+                "count": 760,
+                "median": 10.0,
+                "frequency": {
+                  "5": 314,
+                  "10": 422,
+                  "15": 8,
+                  "20": 8,
+                  "25": 3,
+                  "30": 2,
+                  "35": 1,
+                  "40": 1,
+                  "70": 1
+                },
+                "min": 5,
+                "max": 70
+              }
+            },
+            "tfs3": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 762
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            }
+          }
+        }
+      },
+      "interpretation": "Raw nonmissing sensor temperature counts only. No per-value QC, mounting continuity, treatment, or binary surface truth is inferred. Condition strings are not summarized as icing labels."
+    },
+    {
+      "name": "dec2024",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/rwis.py?network=IA_RWIS&src=atmos&stations=RCII4&sts=2024-12-13T10%3A00Z&ets=2024-12-18T01%3A00Z&tz=UTC&what=txt&delim=comma&gis=true",
+      "sha256": "e505266806694ab607e96c870f8cc3b8934d10fccd91681b16c4cc9c964e73d3",
+      "retrieved_rows": 754,
+      "candidate_sites": [
+        "RCII4"
+      ],
+      "excluded_station_row_counts": {},
+      "station_time_duplicates": 0,
+      "candidate_window_utc_start_inclusive_end_exclusive": [
+        "2024-12-14T08:00:00",
+        "2024-12-15T01:00:00"
+      ],
+      "stations": {
+        "RCII4": {
+          "guard_window_rows": 754,
+          "candidate_window_rows": 115,
+          "channels": {
+            "tfs0": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 754
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            },
+            "tfs1": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 754
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            },
+            "tfs2": {
+              "guard_window_numeric_temperature_rows": 1,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 753
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            },
+            "tfs3": {
+              "guard_window_numeric_temperature_rows": 734,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 20
+              },
+              "candidate_window_numeric_temperature_rows": 115,
+              "observed_gap_minutes": {
+                "count": 733,
+                "median": 10,
+                "frequency": {
+                  "5": 246,
+                  "10": 445,
+                  "15": 20,
+                  "20": 11,
+                  "25": 3,
+                  "30": 1,
+                  "35": 1,
+                  "40": 1,
+                  "45": 2,
+                  "60": 3
+                },
+                "min": 5,
+                "max": 60
+              }
+            }
+          }
+        }
+      },
+      "interpretation": "Raw nonmissing sensor temperature counts only. No per-value QC, mounting continuity, treatment, or binary surface truth is inferred. Condition strings are not summarized as icing labels."
+    },
+    {
+      "name": "cold_dry_pilot",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/rwis.py?network=IA_RWIS&src=atmos&stations=RAMI4%2CRCII4%2CERYI4&sts=2025-01-21T00%3A00&ets=2025-01-21T06%3A00&tz=UTC&what=txt&delim=comma&gis=true",
+      "sha256": "b471cb00f6e15301502ab2073513d369067525b2570b7cbc2753ee479e0d21f2",
+      "retrieved_rows": 105,
+      "candidate_sites": [
+        "RAMI4"
+      ],
+      "excluded_station_row_counts": {
+        "ERYI4": 35,
+        "RCII4": 35
+      },
+      "station_time_duplicates": 0,
+      "candidate_window_utc_start_inclusive_end_exclusive": [
+        "2025-01-21T00:00:00",
+        "2025-01-21T06:00:00"
+      ],
+      "stations": {
+        "RAMI4": {
+          "guard_window_rows": 35,
+          "candidate_window_rows": 35,
+          "channels": {
+            "tfs0": {
+              "guard_window_numeric_temperature_rows": 32,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 3
+              },
+              "candidate_window_numeric_temperature_rows": 32,
+              "observed_gap_minutes": {
+                "count": 31,
+                "median": 10,
+                "frequency": {
+                  "5": 12,
+                  "10": 15,
+                  "15": 2,
+                  "35": 1,
+                  "75": 1
+                },
+                "min": 5,
+                "max": 75
+              }
+            },
+            "tfs1": {
+              "guard_window_numeric_temperature_rows": 32,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 3
+              },
+              "candidate_window_numeric_temperature_rows": 32,
+              "observed_gap_minutes": {
+                "count": 31,
+                "median": 10,
+                "frequency": {
+                  "5": 12,
+                  "10": 15,
+                  "15": 2,
+                  "35": 1,
+                  "75": 1
+                },
+                "min": 5,
+                "max": 75
+              }
+            },
+            "tfs2": {
+              "guard_window_numeric_temperature_rows": 32,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 3
+              },
+              "candidate_window_numeric_temperature_rows": 32,
+              "observed_gap_minutes": {
+                "count": 31,
+                "median": 10,
+                "frequency": {
+                  "5": 12,
+                  "10": 15,
+                  "15": 2,
+                  "35": 1,
+                  "75": 1
+                },
+                "min": 5,
+                "max": 75
+              }
+            },
+            "tfs3": {
+              "guard_window_numeric_temperature_rows": 0,
+              "guard_window_missing_or_nonnumeric_categories": {
+                "": 35
+              },
+              "candidate_window_numeric_temperature_rows": 0,
+              "observed_gap_minutes": {
+                "count": 0,
+                "median": null,
+                "frequency": {},
+                "min": null,
+                "max": null
+              }
+            }
+          }
+        }
+      },
+      "interpretation": "Raw nonmissing sensor temperature counts only. No per-value QC, mounting continuity, treatment, or binary surface truth is inferred. Condition strings are not summarized as icing labels."
+    }
+  ]
+}

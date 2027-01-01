@@ -1,0 +1,153 @@
+{
+  "registry_version": 2,
+  "status": "frozen development-only feasibility cohort; holdout retrieval and scoring prohibited",
+  "protocol_commit": "b0a6e3edf33b61bb44f36a9196dbdd046fee8e57",
+  "protocol_sha256": "eaffc70d8b83940bbe85b7bebb74f079ecef0eae1beba468807b7395d2fe8f95",
+  "freeze_scope": "The events, candidate site-event pairs, partitions, exclusions, current-to-source crosswalk, and dependency guards below are frozen before any new RWIS pavement outcomes for these nominations are retrieved.",
+  "weather_source_receipts": [
+    {
+      "source": "NOAA NCEI Storm Events Details CSV, 2024",
+      "url": "https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/StormEvents_details-ftp_v1.0_d2024_c20261119.csv.gz",
+      "sha256": "c8cd847ae2e0feaf6966b531e2d221cc0649f76393953ca3ba2d1443ff7a1cfb",
+      "selected_event_ids": [1156321, 1159508, 1155840, 1155854, 1152865, 1169016, 1169017, 1229161],
+      "meaning": "Independent meteorological event nomination and episode grouping only; not pavement truth."
+    },
+    {
+      "source": "IEM Iowa ASOS archive, Ames Municipal Airport KAMW, METAR text",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=AMW&data=metar&year1=2024&month1=3&day1=22&year2=2024&month2=3&day2=23&tz=UTC&format=comma&latlon=yes&elev=yes&missing=empty&trace=T&direct=no&report_type=1&report_type=2",
+      "sha256": "c52d178dd36436347c94185fbe28cea5b6a5fe04206802cf9ca42c5ada8ed48a",
+      "finding": "At 08–20 UTC, 172 reports; rain/UP/snow codes occur near freezing, including snow from 10:15 UTC. Independent local weather corroboration for the March event nomination."
+    },
+    {
+      "source": "IEM Iowa ASOS archive, Ames Municipal Airport KAMW, METAR text",
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=AMW&data=metar&year1=2025&month1=1&day1=21&year2=2025&month2=1&day2=21&tz=UTC&format=comma&latlon=yes&elev=yes&missing=empty&trace=T&direct=no&report_type=1&report_type=2",
+      "sha256": "e3e9fa1ea14724f98626cacabbfc006ccf5a5c87ad851af9e0498e04209d1fa0",
+      "finding": "80 reports during 00–06 UTC, METAR air temperatures −19 to −23 °C and no precipitation codes. Nominated as cold/dry weather regime only; it is not an ice-free pavement label."
+    }
+  ],
+  "sites": [
+    {
+      "id": "RAMI4",
+      "provider": "Iowa DOT via IEM IA_RWIS",
+      "partition": "development",
+      "lat": 42.034076,
+      "lon": -93.569930,
+      "source_channels": [0, 1, 2],
+      "current_iadot_names": ["I-35 NB", "I-35 NB Deck", "I-35 SB Deck"],
+      "historical_mounting": "unverified; current names are not evidence of unchanged 2024/2025 mounting",
+      "nominal_cadence": "unverified; report-time spacing will be summarized but not promoted to nominal cadence",
+      "source_qc": "IEM sample has no per-value QC flags; unassessed",
+      "treatment": "unknown"
+    },
+    {
+      "id": "RCII4",
+      "provider": "Iowa DOT via IEM IA_RWIS",
+      "partition": "development",
+      "lat": 41.930000,
+      "lon": -91.683800,
+      "source_channels": [3],
+      "current_iadot_names": ["EB Deck"],
+      "historical_mounting": "unverified; current channel 3 metadata is not evidence of unchanged historical mounting",
+      "nominal_cadence": "unverified",
+      "source_qc": "IEM sample has no per-value QC flags; unassessed",
+      "treatment": "unknown"
+    },
+    {
+      "id": "ERYI4",
+      "provider": "Iowa DOT via IEM IA_RWIS",
+      "partition": "development",
+      "lat": 42.472400,
+      "lon": -95.148900,
+      "source_channels": [0, 1],
+      "current_iadot_names": ["duplicate/changed IDs; active current ID 2 is EB Deck"],
+      "historical_mounting": "ambiguous due present-day duplicate/changed sensor IDs",
+      "nominal_cadence": "unverified",
+      "source_qc": "IEM sample has no per-value QC flags; unassessed",
+      "treatment": "unknown"
+    }
+  ],
+  "events": [
+    {
+      "id": "central-iowa-winter-complex-202401",
+      "partition": "development",
+      "regime": "winter storm / snowfall; grouped connected reports",
+      "source_episode_ids": [187644, 187647, 188127, 188220],
+      "source_event_ids": [1156321, 1159508, 1155840, 1155854, 1152865],
+      "window_utc": ["2024-01-08T22:00:00Z", "2024-01-13T03:00:00Z"],
+      "candidate_sites": ["RAMI4", "RCII4", "ERYI4"],
+      "site_basis": "NCEI county reports include Story (RAMI4), Linn (RCII4), and Sac (ERYI4); county/event metadata nominates sites, not sensor truth.",
+      "guard_utc": ["2024-01-08T00:00:00Z", "2024-01-16T03:00:00Z"],
+      "guard_rule": "22 h pre-event model history through event end + full 72 h horizon; reports are merged into one cluster because their dependency guards overlap."
+    },
+    {
+      "id": "ames-near-freezing-snow-20240322",
+      "partition": "development",
+      "regime": "winter storm with local ASOS rain/unknown precipitation/snow near freezing",
+      "source_episode_ids": [189936],
+      "source_event_ids": [1169016, 1169017],
+      "window_utc": ["2024-03-22T08:00:00Z", "2024-03-22T20:00:00Z"],
+      "candidate_sites": ["RAMI4"],
+      "site_basis": "NCEI episode in adjacent Tama/Marshall counties plus local KAMW precipitation and snow reports; KAMW is weather context, not pavement truth.",
+      "guard_utc": ["2024-03-21T10:00:00Z", "2024-03-25T20:00:00Z"],
+      "guard_rule": "22 h pre-event model history through event end + full 72 h horizon."
+    },
+    {
+      "id": "eastern-iowa-ice-storm-20241214",
+      "partition": "development",
+      "regime": "ice storm; ground/elevated accumulation reported by NCEI, not pavement truth",
+      "source_episode_ids": [198805],
+      "source_event_ids": [1229161],
+      "window_utc": ["2024-12-14T08:00:00Z", "2024-12-15T01:00:00Z"],
+      "candidate_sites": ["RCII4"],
+      "site_basis": "NCEI event is in Linn County near the Cedar Rapids RWIS; no inference of pavement icing labels.",
+      "guard_utc": ["2024-12-13T10:00:00Z", "2024-12-18T01:00:00Z"],
+      "guard_rule": "22 h pre-event model history through event end + full 72 h horizon."
+    },
+    {
+      "id": "ames-cold-dry-regime-20250121",
+      "partition": "development",
+      "regime": "candidate cold/dry meteorological non-event regime; no pavement negative label",
+      "source_episode_ids": [],
+      "window_utc": ["2025-01-21T00:00:00Z", "2025-01-21T06:00:00Z"],
+      "candidate_sites": ["RAMI4"],
+      "site_basis": "Local KAMW ASOS has 80 reports, −19 to −23 °C air temperature and no precipitation codes during the window; absence of a report does not establish an ice-free surface.",
+      "guard_utc": ["2025-01-20T02:00:00Z", "2025-01-24T06:00:00Z"],
+      "guard_rule": "22 h pre-window model history through window end + full 72 h horizon; this overlaps the previously exposed Jan 21 pilot and is not a new independent event."
+    }
+  ],
+  "partitions": {
+    "development_sites": ["RAMI4", "RCII4", "ERYI4"],
+    "development_events": ["central-iowa-winter-complex-202401", "ames-near-freezing-snow-20240322", "eastern-iowa-ice-storm-20241214", "ames-cold-dry-regime-20250121"],
+    "holdout_sites": [],
+    "holdout_events": [],
+    "crossed_pairs_excluded": true,
+    "holdout_access": "none; future holdout requires a new versioned registry, independent review and complete dependency guards before pavement outcome retrieval"
+  },
+  "crosswalk": [
+    {"canonical": "IEM/IA_RWIS/RAMI4/channel0", "aliases": ["IADOT/RAMI4/SENSOR_ID0"], "historical_surface_class": "unknown"},
+    {"canonical": "IEM/IA_RWIS/RAMI4/channel1", "aliases": ["IADOT/RAMI4/SENSOR_ID1"], "historical_surface_class": "unknown"},
+    {"canonical": "IEM/IA_RWIS/RAMI4/channel2", "aliases": ["IADOT/RAMI4/SENSOR_ID2"], "historical_surface_class": "unknown"},
+    {"canonical": "IEM/IA_RWIS/RCII4/channel3", "aliases": ["IADOT/RCII4/SENSOR_ID3"], "historical_surface_class": "unknown"},
+    {"canonical": "IEM/IA_RWIS/ERYI4/channel0", "aliases": ["IADOT/ERYI4/SENSOR_ID0"], "historical_surface_class": "ambiguous"},
+    {"canonical": "IEM/IA_RWIS/ERYI4/channel1", "aliases": ["IADOT/ERYI4/SENSOR_ID1"], "historical_surface_class": "ambiguous"},
+    {"canonical": "MADIS/ITD/ITDE7/sensor1", "aliases": [], "historical_surface_class": "unknown", "use": "previously exposed one-row pilot only; excluded from this cohort and cross-provider pooling"}
+  ],
+  "exclusions": [
+    "all holdout pavement outcome retrieval and scoring",
+    "all forecast-to-observation skill, baseline, contingency, crossing and timing metrics in this feasibility build",
+    "road-versus-deck claims for historically unverified or ambiguous mounting",
+    "binary icing labels from IEM condition strings or MADIS roadState codes without source-validated truth and QC",
+    "untreated-surface interpretation while treatment history is unknown",
+    "pairing or pooled counts across unresolved MADIS/IEM physical sensor aliases",
+    "temperature metrics requiring a nominal cadence that has not been documented by the source"
+  ],
+  "dependency_guards": {
+    "minimum_before": "22 hours",
+    "minimum_after": "72 hours after event/window end",
+    "extension": "expand for longer actual model initialization, any outcome dependency, and connected synoptic episodes; merge overlapping intervals before any holdout assignment",
+    "freeze_rule": "any event, site, partition, crosswalk, exclusion or guard change creates a new registry version and must be reviewed before holdout outcome access"
+  },
+  "permissions": "IEM/Iowa DOT attribution retained; small derived coverage summaries only in repository; bulk pavement redistribution rights unresolved and raw observations stay local.",
+  "treatment_and_qc": "No treatment history or per-value IEM QC flags were found in the cited sample. Report these as unknown/unassessed; do not infer truth from Dry, Chemical Wet or Ice Warning labels.",
+  "site_outcome_access_order": "This file is frozen before retrieval of the nominated 2024 and 2025 IEM RWIS pavement windows. The previously exposed Jan 2025 six-hour sample remains development-only."
+}
