@@ -1,0 +1,15 @@
+# Development cohort feasibility stop
+
+The accepted b0a6e3e protocol remains intact; registry.json records its SHA-256. Registry commit a824faf preceded this session's retrieval of the already exposed Iowa pilot. No holdout sites or events were assigned or retrieved. The registry is a feasibility freeze pending independent review.
+
+The exact six-hour Iowa request in docs/pavement-observations.md now succeeds and matches Dom's hash. Run python research/phase2/cohort/inspect_iowa.py downloaded.csv to verify the hash, station-time uniqueness and per-channel counts. The result is 105 rows, 35/site and 192 valid sensor-report pairs across six channels. Each available series has 32 valid values. These are correlated observations in one exposed window.
+
+RAMI4 provides channels 0–2; current NB pavement and NB/SB deck labels lack verified January 2025 continuity. RCII4 provides channel 3 only; current EB deck identity lacks historical continuity. ERYI4 provides channels 0–1 with ambiguous duplicate identifiers and Chemical Wet/Ice Warning/Dry conditions. ITD/ITDE7 adds the independently reproduced one-row MADIS pilot with raw QC and four timestamps, but mounting and treatment remain unknown. Preserve the verified metadata and original URLs in the source evidence document.
+
+All four sites support descriptive pavement inventory only. Zero sites are verified for historical road-versus-deck classification, and no nominal cadence or source-specific QC eligibility has been frozen. Matching, crossing and scored metrics are unavailable. Treatment is unknown and bulk redistribution rights remain unresolved. Raw data is retained locally, with only selectors and hashes committed. Cross-provider aliases remain quarantined until ownership and physical sensor identity are established.
+
+The January 21, 2025 pilot is development-only. January 8–15, 2024 was registered as an unverified storm candidate using a proposed NWS Des Moines summary URL. That URL returned 404 and is not accepted independent weather evidence. No pavement outcomes for that candidate were retrieved. Its guards cover 22 hours before the window and 72 hours after; they must expand for longer initialization, outcome dependencies or connected synoptic episodes before cohort approval.
+
+Zero new independent event clusters and zero meteorologically verified non-event regimes are eligible. Dry condition strings do not establish meteorological non-events or untreated no-ice truth. Freezing rain, post-rain freeze, radiational cooling, snowmelt, warm-wet and cold-dry cohorts remain unpopulated. This is a documented feasibility limit, not a completed multi-event dataset. Before expansion, revise and review the registry using verified weather evidence and establish historical mounting, nominal cadence, QC and permissions. #20 and #21 remain open. #22 and holdout scoring remain blocked.
+
+This branch is stacked on #54; #54 already contains #53. Preserve this ancestry when reviewing and merge only after separate authorization.
