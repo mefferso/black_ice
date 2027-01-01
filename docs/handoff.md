@@ -11,10 +11,10 @@ Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LI
 - Organizational work: 20 individual issues #14–#33, phase tracker issues #34–#38, canonical ROADMAP.md, developer rules, decision log, validation protocol and this handoff. No production code changed or forecast deploy requested as part of organization.
 
 ## Next eligible work
-Phase 1 tracker #34. Await owner direction to begin implementation; recommended first #14 scheduling/current valid hour, #15 missing thermal gap recovery, #16 unsupported prior METAR phase, followed by #17 zero-QPF policy, #18 checkpoint/cache/provenance, #19 CI/schema/monitoring. Submit focused PR(s), tests, independently reviewed by Dom. Do not begin broad P2–P5 implementation early. Phase completion requires recorded evidence and owner approval.
+Phase 1 is owner-authorized. #14 implements forecast freshness selection and a separately scheduled [publication watchdog](publication-watchdog.md), pending independent review. Continue #15–#19 in roadmap order. The Phase 1 gate remains open.
 
 ## Critical constraints / pitfalls
 Precipitation-only including no positive vapor contribution via later refreeze; use SI internally, inches/Fahrenheit on UI, UTC computation, Central display; separate roads/bridges, unknown vs zero, no calibrated severity or traction claim; preserve legacy, checkpoint observation-only, mass/energy closure, full QPE provenance and as-issued archives. No shortcut around verified data sourcing or actual operational freshness. Phase 0 already merged; don't recreate it. No local RWIS coverage or skill claimed. The audit did not independently rerun NOAA live forcing/new replay. Read AGENTS.md, ROADMAP.md, method, decisions and validation protocol.
 
 ## Open and uncertain
-All P1–P5 tasks proposed in issues, not implemented. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
+Phase 1 remains open in tracker #34. Phases 2–5 are deferred. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
