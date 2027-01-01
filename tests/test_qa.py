@@ -253,9 +253,13 @@ class AuditPublication(unittest.TestCase):
                     usable = scored(index, lead, surface)
                     row[surface] = dict(index=0 if usable else None, category="Minimal" if usable else "Unknown",
                                         flags=[] if usable else ["fixture"],
+                                        confidence="Limited" if usable else "Unavailable",
+                                        drivers=[], snow_status="below_indicator" if usable else "unknown",
+                                        pavement_c=0 if usable else None, liquid_mm=0 if usable else None,
+                                        ice_mm=0 if usable else None, snow_swe_mm=0 if usable else None,
                                         uncertainty=[] if usable else ["antecedent_moisture"], budget=None)
                 hours.append(row)
-            point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent)
+            point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent, episodes={"road": [], "bridge": []})
             point["completeness"] = completeness(point)
             points.append(point)
         return dict(schema=SCHEMA, icing_scope="precipitation_only", generated_at=NIGHT.isoformat(), research_guidance=True,
@@ -274,6 +278,24 @@ class AuditPublication(unittest.TestCase):
         self.assertEqual(document["points"][20]["completeness"]["antecedent"]["thermal"], 0)
         self.assertIn("Limited antecedent", " ".join(document["readiness"]["reasons"]))
         validate(document)
+
+    def test_invalid_forcing_and_surface_values_are_rejected(self):
+        document = self.document(lambda *_: True, lambda _: True)
+        row = document["points"][0]["hours"][0]
+        for key, invalid in (("cloud", 1.1), ("qpf_mm", float("nan")), ("dew_c", 15), ("phase", "frost")):
+            with self.subTest(key=key):
+                original = row[key]
+                row[key] = invalid
+                with self.assertRaises(ValueError):
+                    validate(document)
+                row[key] = original
+        for key, invalid in (("confidence", "Unavailable"), ("ice_mm", -1), ("pavement_c", None)):
+            with self.subTest(key=key):
+                original = row["bridge"][key]
+                row["bridge"][key] = invalid
+                with self.assertRaises(ValueError):
+                    validate(document)
+                row["bridge"][key] = original
 
     def test_08_source_outage_keeps_last_publication(self):
         document = self.document(lambda i, lead, s: False, lambda i: False)

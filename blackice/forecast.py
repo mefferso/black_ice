@@ -198,6 +198,24 @@ def build(now, runtime):
                          "forecast": "NWS NDFD gridpoints API"}, points=points), checkpoints
 
 
+FORCING_RANGES = {"air_c": (-65, 58), "dew_c": (-85, 42), "wind_ms": (0, 250 / 3.6),
+                  "cloud": (0, 1), "qpf_mm": (0, 2000)}
+
+
+def validate_forcing(row):
+    for key, (low, high) in FORCING_RANGES.items():
+        value = row[key]
+        if value is not None and (type(value) not in (int, float) or not low <= value <= high):
+            raise ValueError(f"Invalid forcing range for {key}")
+    if row["phase"] not in (None, "none", "rain", "snow", "active"):
+        raise ValueError("Unknown precipitation phase")
+    if row["qpf_mm"] and row["phase"] == "none":
+        raise ValueError("Positive precipitation cannot have a dry phase")
+    air, dew = row["air_c"], row["dew_c"]
+    if air is not None and dew is not None and dew > air + 2:
+        raise ValueError("Inconsistent air and dew point temperatures")
+
+
 def validate(document, enforce_coverage=True):
     if document["schema"] != SCHEMA or document["research_guidance"] is not True:
         raise ValueError("Unexpected publication schema")
@@ -217,6 +235,7 @@ def validate(document, enforce_coverage=True):
             raise ValueError("Incomplete forecast horizon")
         thermals = 0
         for i, row in enumerate(point["hours"]):
+            validate_forcing(row)
             hour = start + i * HOUR
             if utc(row["interval_start"]) != hour or utc(row["state_time"]) != hour + HOUR:
                 raise ValueError("Non-hourly axis")
@@ -235,7 +254,24 @@ def validate(document, enforce_coverage=True):
                     raise ValueError("Unknown risk requires an explanation")
                 if value.get("mechanism") not in (None, "Active icing", "Residual moisture refreezing"):
                     raise ValueError("Unexpected ice mechanism")
+                if (index is None) != (value["confidence"] == "Unavailable") or value["confidence"] not in (
+                    "Limited", "Low", "Unavailable"
+                ):
+                    raise ValueError("Invalid surface confidence")
+                if value["confidence"] == "Limited" and (value["flags"] or value["uncertainty"]):
+                    raise ValueError("Limited confidence cannot have recorded uncertainty")
+                for key in ("pavement_c", "liquid_mm", "ice_mm", "snow_swe_mm"):
+                    amount = value[key]
+                    if amount is not None and (type(amount) not in (int, float) or not isfinite(amount)
+                                               or (key != "pavement_c" and amount < 0)):
+                        raise ValueError("Invalid surface state value")
+                    if amount is None and index is not None:
+                        raise ValueError("Scored result requires surface state values")
                 budget = value["budget"]
+                if budget and any(type(item) not in (int, float) or not isfinite(item)
+                                  for key, item in budget.items()
+                                  if key != "unresolved_precip_mm" or item is not None):
+                    raise ValueError("Invalid surface budget value")
                 if budget and budget["vapor_exchange_mm"] > 1e-10:
                     raise ValueError("Precipitation-only budget cannot gain atmospheric vapor mass")
                 if budget and (abs(budget["mass_residual_mm"]) > 1e-8
@@ -257,8 +293,12 @@ def publish(document, checkpoints, runtime):
     coverage, identified = validate(document)
     atomic_json(runtime / "state.json", {"signature": SIGNATURE, "points": checkpoints})
     atomic_json(runtime / "forecast.json", document)
-    LOG.info("published readiness=%s stations_with_thermal_coverage=%s scored_surfaces=%s",
-             document["readiness"]["status"], coverage, identified)
+    LOG.info("publication_health %s", json.dumps(dict(
+        schema=document["schema"], generated_at=document["generated_at"],
+        readiness=document["readiness"]["status"], locations_with_thermal_coverage=coverage,
+        scored_surface_hours=identified, incomplete_metar_stations=document["readiness"]["incomplete_metar_stations"],
+        locations_with_ndfd=sum(bool(point["ndfd_issued"]) for point in document["points"]),
+    ), sort_keys=True))
 
 
 def main():

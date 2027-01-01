@@ -24,3 +24,5 @@ Issue #16 preserves unresolved METAR phase evidence across the hourly accumulati
 Issue #17 separates zero-QPF phase uncertainty from missing amounts. Controlled comparisons cover known zero with missing phase and contradictory freezing precipitation. Independent review of false-clear risk and coverage is pending.
 
 Issue #18 checks checkpoint compatibility and MRMS cache integrity and displays actual antecedent precipitation sources. Independent QA is pending.
+
+Issue #19 adds stricter schema-2 publication validation, structured health events, and Chromium smoke coverage in CI. The Phase 1 implementation PRs are #40–#45. Dom's independent review and post-authorization operational verification remain open.

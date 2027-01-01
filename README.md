@@ -16,7 +16,7 @@ cp runtime/forecast.json site/forecast.json
 python -m http.server 3000 --directory site
 ```
 
-Open `http://localhost:3000/`. The static site and machine-readable `forecast.json` can be served from any base path. A failed update leaves the previous file available, with a stale status next to the map after three hours and an expired status after the forecast period. The app checks for a newer cycle every five minutes.
+Open `http://localhost:3000/`. The static site and machine-readable `forecast.json` can be served from any base path. A failed update leaves the previous file available, with a stale status after three hours and an expired status after the forecast period. A stale load opens the current interval while valid. The app checks for a newer cycle every five minutes.
 
 ## GitHub Actions and Pages
 
