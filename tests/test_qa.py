@@ -128,6 +128,25 @@ class AuditSources(unittest.TestCase):
                 self.assertNotEqual(modeled["category"], "Minimal")
                 self.assertIn("precipitation_phase", modeled["uncertainty"])
 
+        for unsupported in ("PL", "UP", "RMK PWINO"):
+            for early, late in ((unsupported, "-FZRA"), ("-FZRA", unsupported)):
+                with self.subTest(unsupported=unsupported, order=(early, late)):
+                    evidence = []
+                    for minute, code in ((15, early), (53, late)):
+                        if code.startswith("RMK"):
+                            item = weather(minute, "")
+                            item["rawOb"] += " " + code
+                        else:
+                            item = weather(minute, code)
+                        evidence.append(item)
+                    actual = next(observations(LOCATION, [NIGHT], evidence, qpes))
+                    self.assertIsNone(actual["phase"])
+                    self.assertEqual(actual["qpf_mm"], 3)
+                    self.assertTrue(any(row["unresolved_phase"] for row in actual["phase_evidence"]))
+                    _, modeled = step(established(-5), actual)
+                    self.assertEqual(modeled["budget"]["allocated_precip_mm"], 0)
+                    self.assertEqual(modeled["budget"]["unresolved_precip_mm"], 3)
+
         # The accumulation begins just after 09Z. A different nearby station
         # and the previous accumulation's endpoint cannot contradict KBTR.
         single = next(observations(LOCATION, [NIGHT], [

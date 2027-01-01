@@ -401,22 +401,25 @@ def observations(loc, hours, reports, qpes, unavailable=()):
             marker = "METAR one-hour amount"
         phase, fog = metar_phase(raw, amount)
         phase_evidence = []
-        if amount is not None and amount > 0 and marker and marker.startswith("MultiSensor") and station:
+        if amount is not None and amount > 0 and marker and station:
             # The phase can transition anywhere inside (start, end], even if the
             # earlier report is too old to serve as the end-of-hour thermal proxy.
             window = sorted((source for _, source, _, _ in stations
                              if source["icaoId"] == station and hour.timestamp() < source["obsTime"] <= mark),
                             key=lambda source: source["obsTime"])
             kinds = set()
+            unsupported = False
             for source in window:
                 source_raw = source.get("rawOb") or ""
-                known, source_fog, _ = metar_weather(source_raw)
+                known, source_fog, source_unknown = metar_weather(source_raw)
+                unsupported |= source_unknown
                 kinds.update(known)
                 phase_evidence.append(dict(time=datetime.fromtimestamp(source["obsTime"], timezone.utc).isoformat(),
-                                           phases=sorted(known), freezing_fog=source_fog, raw=source_raw))
-            if len(kinds) > 1:
+                                           phases=sorted(known), freezing_fog=source_fog,
+                                           unresolved_phase=source_unknown, raw=source_raw))
+            if unsupported or len(kinds) > 1:
                 phase = None
-                flags.append("Same-station METARs report competing phases within the hourly MRMS window; "
+                flags.append("Same-station METARs report competing or unsupported phases in the hourly accumulation window; "
                              "partition and transition time unresolved")
         if amount is None:
             flags.append("Antecedent precipitation unavailable")
