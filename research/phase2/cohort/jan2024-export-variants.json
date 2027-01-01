@@ -24,7 +24,19 @@
     "candidate_window_numeric_temperature_fields": 2778,
     "descriptive_coverage_and_gap_summary_matches_as_reported_by_dom": true,
     "raw_bytes_available_in_this_session": false,
-    "field_level_or_row_order_comparison": "unresolved; cannot infer the cause or equality of scientific values from aggregate counts"
+    "field_level_or_row_order_comparison": "unresolved; cannot infer the cause or equality of scientific values from aggregate counts",
+    "final_independent_confirmation": {
+      "review_url": "https://github.com/mefferso/black_ice/pull/55#issuecomment-8274908867",
+      "reviewed_commit": "b3972495cb172dfcc055606fad2af5388d5742e7",
+      "reported_utc": "2027-01-01T06:30:18Z",
+      "raw_sha256": "cf2091693feca144bcbe4ccb690d3dfbf95ca2fc88166a36d673c0f1224bf107",
+      "bytes": 315111,
+      "unique_station_times": 2336,
+      "sorted_header_and_record_lines_sha256": "0f6052d85134dbef97d9facf2e23a2074c9cd007100a5880d93a44fd91f8cc53",
+      "matches_original_and_codex_alternate_sorted_digest": true,
+      "strict_original_raw_hash_gate_rejected_alternate": true,
+      "scope": "Dom recovered his exact alternate and independently calculated the canonical digest; original raw bytes were not available to Dom in that session. Matching digest supports identical header and raw record-line multiset, not independent direct comparison of original bytes."
+    }
   },
   "codex_independent_alternate": {
     "completed_utc": "2027-01-01T06:12:52Z",
