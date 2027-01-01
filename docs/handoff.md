@@ -17,7 +17,7 @@ Monitor the Phase 1 experimental release using the [operational record](phase-1-
 Precipitation-only including no positive vapor contribution via later refreeze; use SI internally, inches/Fahrenheit on UI, UTC computation, Central display; separate roads/bridges, unknown vs zero, no calibrated severity or traction claim; preserve legacy, checkpoint observation-only, mass/energy closure, full QPE provenance and as-issued archives. No shortcut around verified data sourcing or actual operational freshness. Phase 0 already merged; don't recreate it. No local RWIS coverage or skill claimed. The audit did not independently rerun NOAA live forcing/new replay. Read AGENTS.md, ROADMAP.md, method, decisions and validation protocol.
 
 ## Open and uncertain
-Live stale recovery, scheduled cadence and pavement skill remain unverified. Phases 2–5 are deferred.
+Live stale recovery, scheduled cadence and pavement skill remain unverified. Phase 2 research is authorized; Phase 3 and later remain deferred.
 
 ## Initial combined candidate at 3404688
 Review the phase-1-review branch and focused PRs #40–#45. The combined branch includes integration checks for earlier trace reports, zero-QPF completeness, preliminary-to-final MRMS replacement and archive failure.
@@ -36,11 +36,11 @@ Dom verified all six original fixes at d17fdb5. He identified further acceptance
 
 ## Phase 1 experimental release
 
-Dom's final code acceptance and owner-authorized deployment are complete. The [operational record](phase-1-experimental-release.md) lists the exact forecast and archive hashes, live coverage, production checks and the cadence report schedule. Continue monitoring under tracker #34 and issue #14. A fresh watchdog check passed without dispatch; future scheduled delivery, live recovery and forecast skill remain unverified. Phase 2 remains deferred.
+Dom's final code acceptance and owner-authorized deployment are complete. The [operational record](phase-1-experimental-release.md) lists the exact forecast and archive hashes, live coverage, production checks and the cadence report schedule. Continue monitoring under tracker #34 and issue #14. A fresh watchdog check passed without dispatch; future scheduled delivery, live recovery and forecast skill remain unverified. At the time of this Phase 1 release record, Phase 2 remained deferred; the owner subsequently authorized Phase 2 research.
 
 ## Phase 2.1 source investigation
 
-The owner authorized Phase 2 research under tracker #35. Issue #20 is in progress. The current source-access recheck and its blockers are recorded in [pavement observation feasibility](pavement-observations.md#phase-21-access-check). Independent sample retrieval and station metadata remain outstanding. Phase 1 cadence monitoring continues separately. Phase 3 remains deferred.
+The owner authorized Phase 2 research under tracker #35. Issue #20 is in progress. The current source-access recheck and its blockers are recorded in [pavement observation feasibility](pavement-observations.md#phase-21-access-check). Dom independently retrieved the Iowa and MADIS samples and current Iowa sensor metadata. Gulf Coast observations and historical mounting continuity remain outstanding. Phase 1 cadence monitoring continues separately. Phase 3 remains deferred.
 
 ## Phase 2.2 protocol and pilot
 
