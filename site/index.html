@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Black Ice v4 | LIX Road Icing Outlook</title>
+  <title>Road Icing Outlook</title>
   <link rel="stylesheet" href="./vendor/leaflet.css">
   <link rel="stylesheet" href="./style.css">
   <script defer src="./vendor/leaflet.js"></script>
@@ -11,14 +11,17 @@
 </head>
 <body>
   <header class="masthead">
-    <div><p class="region">Southeast Louisiana &amp; Southern Mississippi</p><h1>Road Icing Outlook</h1><p class="cycle" id="notice" role="status">Loading forecast…</p></div>
-    <div class="product"><span>Black Ice v4</span><a href="./forecast.json" id="json-link" hidden>Forecast JSON ↓</a></div>
+    <h1>Road Icing Outlook</h1>
   </header>
   <main>
     <div class="workspace">
       <section class="map-panel" aria-labelledby="forecast-heading">
         <div class="panel-header">
-          <div><h2 id="forecast-heading">Hourly point forecasts</h2><p id="valid">Forecast unavailable</p></div>
+          <div>
+            <h2 id="forecast-heading">Hourly point forecasts</h2>
+            <p id="valid">Forecast unavailable</p>
+            <p id="notice" role="status">Loading forecast…</p>
+          </div>
           <fieldset id="surface" disabled><legend>Surface</legend>
             <label><input type="radio" name="surface" value="bridge" checked> Bridges</label>
             <label><input type="radio" name="surface" value="road"> Roads</label>
@@ -52,7 +55,7 @@
       <div id="plots"></div>
       <details id="table" hidden>
         <summary>Hourly values</summary>
-        <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Dominant mechanism</th><th scope="col">Research mass index (uncalibrated)</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid mm</th><th scope="col">Frozen water mm</th><th scope="col">Snow SWE mm</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Dominant mechanism</th><th scope="col">Research mass index (uncalibrated)</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid (in)</th><th scope="col">Frozen water (in)</th><th scope="col">Snow SWE (in)</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>
       </details>
     </section>
   </main>

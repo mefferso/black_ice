@@ -1,7 +1,11 @@
 import { formatTime, formatInterval, isStale, icingSignals, icingSignal, precipitationEvidence, isPrecipitationOnly } from './time.mjs';
+import { toInches, formatInches } from './depth.mjs';
 
 const $ = id => document.getElementById(id);
 const show = (value, precision = 0) => Number.isFinite(value) ? value.toFixed(precision) : '—';
+const depth = (millimeters, precision = 3) => formatInches(toInches(millimeters), precision);
+const depthWithUnit = (millimeters, precision) => Number.isFinite(millimeters)
+  ? depth(millimeters, precision) + ' in' : '—';
 const fahrenheit = value => Number.isFinite(value) ? value * 1.8 + 32 : null;
 let forecast, map, markerLayer, light, dark, bounds, timer;
 let hour = 0;
@@ -33,6 +37,12 @@ function setupMap() {
   });
   L.control.layers({'Light map': light, 'Dark map': dark}).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
+  new ResizeObserver(() => map.invalidateSize({debounceMoveend: true})).observe($('map'));
+}
+
+function fitMap() {
+  map.invalidateSize();
+  map.fitBounds(bounds);
 }
 
 function setFreshness() {
@@ -82,16 +92,16 @@ function drawDetails(point, row) {
   values.className = 'key-value';
   for (const [label, value] of [
     ['Estimated surface', show(fahrenheit(risk.pavement_c)) + ' °F'], ['Forecast air', show(fahrenheit(row.air_c)) + ' °F'],
-    ['Forecast dewpoint', show(fahrenheit(row.dew_c)) + ' °F'], ['Hourly QPF', show(row.qpf_mm, 2) + ' mm'],
-    ['Liquid film (modeled)', show(risk.liquid_mm, 2) + ' mm'], ['Total modeled frozen water', show(risk.ice_mm, 2) + ' mm'],
-    ['Snow water equivalent', show(risk.snow_swe_mm, 2) + ' mm'], ['Confidence', risk.confidence],
+    ['Forecast dewpoint', show(fahrenheit(row.dew_c)) + ' °F'], ['Hourly QPF', depthWithUnit(row.qpf_mm, 2)],
+    ['Liquid film (modeled)', depthWithUnit(risk.liquid_mm)], ['Total modeled frozen water', depthWithUnit(risk.ice_mm)],
+    ['Snow water equivalent', depthWithUnit(risk.snow_swe_mm)], ['Confidence', risk.confidence],
   ]) {
     const group = element('div', undefined, values);
     element('dt', label, group);
     element('dd', value, group);
   }
   const evidence = precipitationEvidence(point, hour);
-  const amount = ({total, missing}) => `${show(total, 2)} mm${missing ? ` known · ${missing} missing hours` : ''}`;
+  const amount = ({total, missing}) => `${depthWithUnit(total, 2)}${missing ? ` known · ${missing} missing hours` : ''}`;
   element('p', `Prior ${point.antecedent?.length || 0} h MRMS: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
   if (evidence.dryInputs) element('p', 'No precipitation in tracked inputs; older residual moisture is not ruled out.', parent);
   if (risk.index > 0) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
@@ -137,7 +147,7 @@ function drawDetails(point, row) {
     const mechanisms = [...new Set(samples.map(r => icingSignal(r[surface]).label))];
     if (mechanisms.length) element('p', 'Modeled during window: ' + mechanisms.join(' · '), group);
     const masses = samples.map(r => r[surface].ice_mm).filter(Number.isFinite);
-    if (masses.length) element('p', `Peak modeled frozen water ${show(Math.max(...masses), 3)} mm water equivalent`, group);
+    if (masses.length) element('p', `Peak modeled frozen water ${depthWithUnit(Math.max(...masses))} water equivalent`, group);
     element('p', ending, group);
   }
 }
@@ -159,7 +169,7 @@ function drawSummary() {
   }
 }
 
-function plot(canvas, series, min, max) {
+function plot(canvas, series, min, max, formatTick = value => Number(value.toPrecision(3))) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
@@ -175,7 +185,7 @@ function plot(canvas, series, min, max) {
   for (const value of [min, (min + max) / 2, max]) {
     ctx.strokeStyle = '#d5e0e7';
     ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(right, y(value)); ctx.stroke();
-    ctx.fillText(Number(value.toPrecision(3)), 0, y(value) + 3);
+    ctx.fillText(formatTick(value), 0, y(value) + 3);
   }
   for (const i of [0, 24, 48, 71]) ctx.fillText(`+${i + 1}h`, x(i) - 12, bottom + 17);
   ctx.strokeStyle = '#536c7d';
@@ -203,13 +213,14 @@ function drawPlots(rows) {
   const colors = ['#1478a5', '#9c411e', '#6245a7'];
   const series = [
     ['Temperature (°F)', ['Air', 'Estimated surface'], [rows.map(row => fahrenheit(row.air_c)),
-      rows.map(row => fahrenheit(row[surface].pavement_c))], 32, 32],
-    ['Surface water (mm)', ['Liquid', 'Total frozen water', 'Snow SWE'], ['liquid_mm', 'ice_mm', 'snow_swe_mm']
-      .map(key => rows.map(row => row[surface][key])), 0, 0.1],
+      rows.map(row => fahrenheit(row[surface].pavement_c))], 32, 32.1],
+    ['Surface water (in)', ['Liquid', 'Total frozen water', 'Snow SWE'], ['liquid_mm', 'ice_mm', 'snow_swe_mm']
+      .map(key => rows.map(row => toInches(row[surface][key]))), 0, toInches(0.1),
+      value => formatInches(value, 3)],
   ];
   const parent = $('plots');
   parent.replaceChildren();
-  for (const [title, labels, values, min, max] of series) {
+  for (const [title, labels, values, min, max, formatTick] of series) {
     const figure = element('figure', undefined, parent);
     element('figcaption', title, figure);
     const graph = element('canvas', undefined, figure);
@@ -222,7 +233,7 @@ function drawPlots(rows) {
       labelNode.style.color = colors[i];
     });
     const finite = values.flat().filter(Number.isFinite);
-    plot(graph, values.map((data, i) => [colors[i], data]), Math.min(min, ...finite), Math.max(max, ...finite, min + .1));
+    plot(graph, values.map((data, i) => [colors[i], data]), Math.min(min, ...finite), Math.max(max, ...finite), formatTick);
   }
 }
 
@@ -234,7 +245,7 @@ function drawTable(rows) {
     const risk = row[surface];
     for (const value of [formatInterval(row.interval_start, row.state_time), icingSignal(risk).label, show(risk.index),
       show(fahrenheit(row.air_c)), show(fahrenheit(risk.pavement_c)),
-      show(risk.liquid_mm, 2), show(risk.ice_mm, 2), show(risk.snow_swe_mm, 2),
+      depth(risk.liquid_mm), depth(risk.ice_mm), depth(risk.snow_swe_mm),
       risk.snow_status === 'unassessed' ? 'Unassessed' : risk.snow_status === 'unknown' ? 'Unknown' : '—']) element('td', value, tr);
   }
 }
@@ -279,7 +290,7 @@ function step(change) {
 $('hour').oninput = () => { stop(); hour = Number($('hour').value); render(); };
 $('previous').onclick = () => step(-1);
 $('next').onclick = () => step(1);
-$('fit').onclick = () => map?.fitBounds(bounds);
+$('fit').onclick = fitMap;
 $('play').onclick = () => {
   if (timer) { stop(); return; }
   $('play').textContent = 'Pause';
@@ -322,7 +333,7 @@ async function refresh() {
       const offset = (chosenTime - Date.parse(forecast.points[0].hours[0].state_time)) / 3600000;
       hour = Math.max(0, Math.min(71, offset));
     }
-    $('json-link').hidden = $('table').hidden = false;
+    $('table').hidden = false;
     for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point']) $(name).disabled = false;
     $('point').replaceChildren();
     forecast.points.forEach((point, i) => {
@@ -332,7 +343,7 @@ async function refresh() {
     if (!bounds && map) {
       bounds = L.latLngBounds(forecast.points.map(point => [point.lat, point.lon])).pad(.08);
       $('fit').disabled = false;
-      map.fitBounds(bounds);
+      fitMap();
     }
     choosePoint(selected);
     setFreshness();
