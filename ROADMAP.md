@@ -1,6 +1,6 @@
 # Black Ice — development roadmap
 
-**Status as of 2026-12-31 CST:** Phase 0 merged; Phase 1 remediated for targeted independent re-review. This is the canonical priority and dependency index, not an instruction to implement everything at once. [Open issues](https://github.com/mefferso/black_ice/issues) record live status; inspect them before assigning work. Update this document when scope or phase decisions change, and update [handoff](docs/handoff.md) at every meaningful transition.
+**Status as of 2027-01-01 UTC:** Phase 0 merged; Phase 1 experimental release deployed; operational monitoring continues. This is the canonical priority and dependency index, not an instruction to implement everything at once. [Open issues](https://github.com/mefferso/black_ice/issues) record live status; inspect them before assigning work. Update this document when scope or phase decisions change, and update [handoff](docs/handoff.md) at every meaningful transition.
 
 **Objective:** Improve reliable, scientifically defensible, operationally useful timing guidance for precipitation-derived bridge/road icing across WFO LIX. The product is experimental, not a calibrated probability, traction or safety forecast.
 
@@ -11,7 +11,7 @@
 ## Phases and work items
 
 ### Phase 1 — Operational and scientific integrity · [tracker #34](https://github.com/mefferso/black_ice/issues/34)
-**Independent re-review pending.** Dom failed release readiness at 3404688. The combined candidate in draft PR #46 addresses high-priority #49, #50 and #52 and medium-priority #47, #48 and #51. Dom verified the original six fixes at d17fdb5 and found three remaining acceptance cases in #49, #47 and #50. The second remediation is in draft PR #46 for targeted independent verification.
+**Experimental release deployed.** Dom accepted the final candidate and the owner authorized deployment. The [operational release record](docs/phase-1-experimental-release.md) covers live Pages verification, archive integrity and the read-only cadence report. Tracker #34 and issue #14 remain open for cadence and live recovery evidence.
 
 | ID | Issue | Work item |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 | P1-05 | [#18](https://github.com/mefferso/black_ice/issues/18) | Harden checkpoint, MRMS cache and source fallback integrity |
 | P1-06 | [#19](https://github.com/mefferso/black_ice/issues/19) | Strengthen publication schema, CI and monitoring |
 
-Gate: All defects reproduced or explicitly resolved; regression and controlled cases pass, actual freshness measured, Dom independently verifies. No broad science tuning.
+Pre-release acceptance and initial production verification are complete. Subsequent successful publication intervals and live recovery remain under observation.
 
 ### Phase 2 — Independent scientific validation · [tracker #35](https://github.com/mefferso/black_ice/issues/35)
 **Deferred pending previous gate and owner direction.**
