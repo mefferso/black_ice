@@ -25,7 +25,7 @@
 Pre-release acceptance and initial production verification are complete. Subsequent successful publication intervals and live recovery remain under observation.
 
 ### Phase 2 — Independent scientific validation · [tracker #35](https://github.com/mefferso/black_ice/issues/35)
-**Deferred pending previous gate and owner direction.**
+**Owner authorized Phase 2 research.** Issue #20 remains open for Gulf Coast observations and historical mounting verification. Issue #21 proposes a multi-event protocol and a small reproducible Iowa/MADIS pilot for independent review. Phase 1 operational monitoring continues separately. #22 follows a reviewed frozen protocol and usable truth data.
 
 | ID | Issue | Work item |
 | --- | --- | --- |
