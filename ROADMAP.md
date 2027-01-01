@@ -25,7 +25,7 @@
 Pre-release acceptance and initial production verification are complete. Subsequent successful publication intervals and live recovery remain under observation.
 
 ### Phase 2 — Independent scientific validation · [tracker #35](https://github.com/mefferso/black_ice/issues/35)
-**Deferred pending previous gate and owner direction.**
+**Owner authorized Phase 2 research.** Begin with #20 observation-source feasibility. Phase 1 operational monitoring continues separately; #21 and #22 follow their data and protocol dependencies.
 
 | ID | Issue | Work item |
 | --- | --- | --- |

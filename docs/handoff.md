@@ -37,3 +37,7 @@ Dom verified all six original fixes at d17fdb5. He identified further acceptance
 ## Phase 1 experimental release
 
 Dom's final code acceptance and owner-authorized deployment are complete. The [operational record](phase-1-experimental-release.md) lists the exact forecast and archive hashes, live coverage, production checks and the cadence report schedule. Continue monitoring under tracker #34 and issue #14. A fresh watchdog check passed without dispatch; future scheduled delivery, live recovery and forecast skill remain unverified. Phase 2 remains deferred.
+
+## Phase 2.1 source investigation
+
+The owner authorized Phase 2 research under tracker #35. Issue #20 is in progress. The current source-access recheck and its blockers are recorded in [pavement observation feasibility](pavement-observations.md#phase-21-access-check). Independent sample retrieval and station metadata remain outstanding. Phase 1 cadence monitoring continues separately. Phase 3 remains deferred.
