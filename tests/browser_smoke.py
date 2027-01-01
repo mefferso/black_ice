@@ -14,6 +14,8 @@ def main():
     root = Path(__file__).resolve().parents[1] / "site"
     fixture = AuditPublication().document(lambda i, *_: i < 20, lambda i: i < 20)
     fixture["stale_after_hours"] = 3
+    for row in fixture["points"][0]["antecedent"]:
+        row["qpe_product"] = "METAR one-hour amount"
     fixture["points"][0]["hours"][0]["qpf_mm"] = 6.35
     fixture["points"][0]["hours"][0]["bridge"]["ice_mm"] = 0.00254
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=root))
@@ -40,6 +42,7 @@ def main():
                     const a = map.getBoundingClientRect(), b = marker.getBoundingClientRect();
                     return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom;
                 })""")
+                expect(page.locator("#hour-detail")).to_contain_text("precipitation (METAR)")
                 expect(page.locator("#hour-detail")).to_contain_text("0.25 in")
                 expect(page.locator("#hour-detail")).to_contain_text("<0.001 in")
                 expect(page.locator("figcaption").last).to_have_text("Surface water (in)")

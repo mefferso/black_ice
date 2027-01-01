@@ -128,9 +128,11 @@ def fill_single_thermal_gaps(rows):
         if 0 < i < len(rows) - 1 and not complete[i] and complete[i - 1] and complete[i + 1]:
             fills = {key: (rows[i - 1][key] + rows[i + 1][key]) / 2
                      for key in THERMAL_FIELDS if row[key] is None}
-            yield dict(row, **fills, flags=[*row["flags"], "Isolated thermal gap interpolated"])
-        else:
-            yield row
+            filled = dict(row, **fills, flags=[*row["flags"], "Isolated thermal gap interpolated"])
+            if filled["dew_c"] <= filled["air_c"] + 2:
+                yield filled
+                continue
+        yield row
 
 
 def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous, grid_url, issued):

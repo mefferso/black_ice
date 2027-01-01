@@ -1,4 +1,4 @@
-import { formatTime, formatInterval, isStale, icingSignals, icingSignal, precipitationEvidence, isPrecipitationOnly } from './time.mjs';
+import { formatTime, formatInterval, forecastStatus, defaultForecastHour, icingSignals, icingSignal, precipitationEvidence, isPrecipitationOnly } from './time.mjs';
 import { toInches, formatInches } from './depth.mjs';
 
 const $ = id => document.getElementById(id);
@@ -9,6 +9,7 @@ const depthWithUnit = (millimeters, precision) => Number.isFinite(millimeters)
 const fahrenheit = value => Number.isFinite(value) ? value * 1.8 + 32 : null;
 let forecast, map, markerLayer, light, dark, bounds, timer;
 let hour = 0;
+let manualHour = false;
 let selected = 0;
 let surface = 'bridge';
 
@@ -46,9 +47,7 @@ function fitMap() {
 }
 
 function setFreshness() {
-  const stale = isStale(forecast, Date.now());
-  const nowCovered = Date.now() < Date.parse(forecast.points[0].hours.at(-1).state_time);
-  const status = !nowCovered ? 'Expired' : stale ? 'Stale' : null;
+  const status = {expired: 'Expired', stale: 'Stale'}[forecastStatus(forecast, Date.now())];
   const coverage = forecast.readiness.status === 'abstain' ? 'Insufficient regional data' :
     forecast.readiness.status === 'degraded' ? 'Partial coverage' : null;
   $('notice').textContent = ['Updated ' + formatTime(forecast.generated_at), status, coverage]
@@ -287,16 +286,18 @@ function stop() {
 function step(change) {
   if (!forecast) return;
   stop();
+  manualHour = true;
   hour = Math.min(forecast.points[0].hours.length - 1, Math.max(0, hour + change));
   render();
 }
 
-$('hour').oninput = () => { stop(); hour = Number($('hour').value); render(); };
+$('hour').oninput = () => { stop(); manualHour = true; hour = Number($('hour').value); render(); };
 $('previous').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('fit').onclick = fitMap;
 $('play').onclick = () => {
   if (timer) { stop(); return; }
+  manualHour = true;
   $('play').textContent = 'Pause';
   $('play').setAttribute('aria-pressed', 'true');
   timer = setInterval(() => { hour = (hour + 1) % forecast.points[0].hours.length; render(); }, 1000);
@@ -331,11 +332,13 @@ async function refresh() {
     if (candidate.schema !== 2 || !isPrecipitationOnly(candidate) || candidate.points.length !== 30 ||
         candidate.points.some(point => point.hours.length !== 72)) throw new Error('Invalid forecast dataset');
     if (forecast && candidate.generated_at <= forecast.generated_at) return;
-    const chosenTime = forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
+    const chosenTime = manualHour && forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
     forecast = candidate;
     if (chosenTime) {
       const offset = (chosenTime - Date.parse(forecast.points[0].hours[0].state_time)) / 3600000;
       hour = Math.max(0, Math.min(71, offset));
+    } else {
+      hour = defaultForecastHour(candidate, Date.now());
     }
     $('table').hidden = false;
     for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point']) $(name).disabled = false;
