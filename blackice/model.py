@@ -47,6 +47,7 @@ class State:
     thermal_hours: int = 0
     moisture_uncertain: bool = True
     warm_dry_hours: int = 0
+    thermal_gap: bool = False
 
 
 def vapor_pressure(temp, over_ice=False):
@@ -133,6 +134,7 @@ def advance(state, forcing, when, location, surface, config=Settings()):
     if air is None or dew is None or wind is None or cloud is None:
         if state:
             state.moisture_uncertain = True
+            state.thermal_gap = True
             state.thermal_hours = state.warm_dry_hours = 0
         return state, unknown(forcing, "Required thermal forcing missing or stale")
     if state is None:
@@ -220,6 +222,8 @@ def advance(state, forcing, when, location, surface, config=Settings()):
     state.warm_dry_hours = state.warm_dry_hours + 1 if warm_dry else 0
     if state.warm_dry_hours >= 8:
         state.moisture_uncertain = False
+    if state.thermal_gap and state.warm_dry_hours >= 8 and state.thermal_hours >= config.initial_thermal_hours:
+        state.thermal_gap = False
     result = assess(state, forcing, config)
     final_mass = stored_water(state)
     final_energy = surface.heat_capacity * state.pavement + config.ground_capacity * state.substrate
@@ -235,4 +239,9 @@ def advance(state, forcing, when, location, surface, config=Settings()):
         result["flags"].append("Freezing fog accretion is outside model scope; no reliable precipitation-ice estimate" if forcing.get("freezing_fog") else "Freezing weather indicated with unresolved accretion")
         result["uncertainty"].append("accretion_unresolved")
         result["index"], result["category"], result["confidence"] = None, "Unknown", "Unavailable"
+    if state.thermal_gap:
+        censored = unknown(forcing, "Surface state unresolved after a thermal forcing gap")
+        # Budgets are conditional on the retained state and do not verify persistence.
+        censored["budget"] = result["budget"]
+        return state, censored
     return state, result

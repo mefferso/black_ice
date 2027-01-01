@@ -73,3 +73,6 @@ For #18, checkpoint compatibility includes location configuration and the source
 ### Publication checks (#19)
 
 The schema-2 validator rejects nonfinite and out-of-range forcing and surface values, inconsistent precipitation phase and confidence, and missing scored state values. Publication, Pages deployment and forecast archive events record health independently. Exact-byte archive tests and tests for retained publication on acquisition failure remain release checks. CI runs the app in Chromium at desktop and mobile sizes against controlled forecast data and source failure.
+### Thermal forcing gaps
+
+For issue #15, a single hour bracketed by complete hours in one forcing series uses linear interpolation for missing thermal variables, with provenance in the surface flags. Source values and precipitation inputs remain as received. Observations and forecast hours are processed separately. Across a longer or unbracketed gap the model retains historical reservoirs for conditional, mass-balanced computation and suppresses surface depths and icing classifications. Publication resumes after the existing warm-dry moisture reset and thermal spin-up criteria have both been met. This conservative rule can reduce scored coverage during prolonged cold. Conditional budget closure cannot establish whether historical ice persisted.

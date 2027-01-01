@@ -26,3 +26,5 @@ Issue #17 separates zero-QPF phase uncertainty from missing amounts. Controlled 
 Issue #18 checks checkpoint compatibility and MRMS cache integrity and displays actual antecedent precipitation sources. Independent QA is pending.
 
 Issue #19 adds stricter schema-2 publication validation, structured health events, and Chromium smoke coverage in CI. The Phase 1 implementation PRs are #40–#45. Dom's independent review and post-authorization operational verification remain open.
+## Phase 1 thermal work
+Issue #15 covers isolated thermal interpolation and censoring after an unresolved gap. Controlled warm, cold and mixed gap cases exercise the difference between complete forcing and censored results. Independent QA and representative coverage checks are pending.

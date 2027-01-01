@@ -18,7 +18,7 @@ from .sources import (
 HORIZON = 72
 SPINUP = 22  # AviationWeather's rolling 24h history leaves a fetch margin.
 SCHEMA = 2
-MODEL_VERSION = "4.0-experimental.4"
+MODEL_VERSION = "4.0-experimental.5"
 ICING_SCOPE = "precipitation_only"
 SETTINGS = Settings()
 SIGNATURE = hashlib.sha256(json.dumps(
@@ -120,7 +120,17 @@ def valid_checkpoint(state):
     return (all(type(value) in (int, float) and isfinite(value) for value in (*thermal, *water))
             and all(value >= 0 for value in water)
             and all(type(value) is int and value >= 0 for value in (state.thermal_hours, state.warm_dry_hours))
-            and type(state.moisture_uncertain) is bool)
+            and type(state.moisture_uncertain) is bool and type(state.thermal_gap) is bool)
+def fill_single_thermal_gaps(rows):
+    """Interpolate one bracketed hour within a single forcing series."""
+    complete = [all(row[key] is not None for key in THERMAL_FIELDS) for row in rows]
+    for i, row in enumerate(rows):
+        if 0 < i < len(rows) - 1 and not complete[i] and complete[i - 1] and complete[i + 1]:
+            fills = {key: (rows[i - 1][key] + rows[i + 1][key]) / 2
+                     for key in THERMAL_FIELDS if row[key] is None}
+            yield dict(row, **fills, flags=[*row["flags"], "Isolated thermal gap interpolated"])
+        else:
+            yield row
 
 
 def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous, grid_url, issued):
@@ -140,15 +150,15 @@ def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous
             state = None
         states[surface] = state
     checkpoints[previous_time] = {name: asdict(state) if state else None for name, state in states.items()}
-    for when, forcing in zip(observed_hours, actual):
+    for when, forcing in zip(observed_hours, fill_single_thermal_gaps(actual)):
         for surface, properties in SURFACES.items():
             states[surface], _ = advance(states[surface], forcing, when, loc, properties, SETTINGS)
         checkpoints[(when + HOUR).isoformat()] = {
             key: asdict(value) if value else None for key, value in states.items()
         }
     rows = []
-    for when, forcing in zip(forecast_hours, future):
-        row = dict(interval_start=when.isoformat(), state_time=(when + HOUR).isoformat(), **forcing)
+    for when, source, forcing in zip(forecast_hours, future, fill_single_thermal_gaps(future)):
+        row = dict(interval_start=when.isoformat(), state_time=(when + HOUR).isoformat(), **source)
         for surface, properties in SURFACES.items():
             states[surface], row[surface] = advance(states[surface], forcing, when, loc, properties, SETTINGS)
         rows.append(row)

@@ -206,5 +206,43 @@ class Sources(unittest.TestCase):
             utc("2025-01-01T00:00:00")
 
 
+
+
+class ThermalGap(unittest.TestCase):
+    def test_isolated_thermal_gap_preserves_known_fields_and_provenance(self):
+        from blackice.forecast import fill_single_thermal_gaps
+        gap = forcing(air=None, dew=-4)
+        result = list(fill_single_thermal_gaps([forcing(-2), gap, forcing(4)]))
+        self.assertEqual(result[1]["air_c"], 1)
+        self.assertEqual(result[1]["dew_c"], -4)
+        self.assertEqual(result[1]["qpf_mm"], 0)
+        self.assertIn("interpolated", result[1]["flags"][0])
+        self.assertIsNone(gap["air_c"])
+
+    def test_long_gap_does_not_assert_ice_persistence_after_warm_cold_or_mixed_history(self):
+        for temperatures in ([14] * 8, [-8] * 8, [-8] * 4 + [14] * 4):
+            with self.subTest(temperatures=temperatures):
+                gap = established(-3, refreezing=1)
+                truth = established(-3, refreezing=1)
+                rows = []
+                for i, temperature in enumerate(temperatures):
+                    when = NIGHT + i * HOUR
+                    gap, missing = step(gap, forcing(air=None), when=when)
+                    truth, actual = step(truth, forcing(temperature, temperature, cloud=1), when=when)
+                    rows.append({"interval_start": when.isoformat(), "state_time": (when + HOUR).isoformat(), "bridge": missing})
+                    self.assertIsNotNone(actual["budget"])
+                if temperatures[0] > 0:
+                    self.assertEqual(truth.refreezing, 0)
+                if temperatures[-1] < 0:
+                    self.assertGreater(truth.refreezing, 0)
+                gap, resumed = step(gap, forcing(-6, -6, cloud=1), when=NIGHT + 8 * HOUR)
+                self.assertIsNone(resumed["index"])
+                self.assertIsNone(resumed["ice_mm"])
+                self.assertAlmostEqual(resumed["budget"]["mass_residual_mm"], 0)
+                self.assertAlmostEqual(resumed["budget"]["energy_residual_j_m2"], 0)
+                rows.append({"interval_start": (NIGHT + 8 * HOUR).isoformat(), "state_time": (NIGHT + 9 * HOUR).isoformat(), "bridge": resumed})
+                self.assertEqual(episodes(rows, "bridge"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
