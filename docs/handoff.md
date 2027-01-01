@@ -18,3 +18,6 @@ Precipitation-only including no positive vapor contribution via later refreeze; 
 
 ## Open and uncertain
 All P1–P5 tasks proposed in issues, not implemented. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
+
+## Phase 1 thermal work
+Issue #15 covers isolated thermal interpolation and censoring after an unresolved gap. Controlled warm, cold and mixed gap cases exercise the difference between complete forcing and censored results. Independent QA and representative coverage checks are pending.
