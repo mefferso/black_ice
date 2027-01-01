@@ -1,0 +1,62 @@
+{
+  "cohort_registry_commit": "93cb08515ee2072f68cb24f5e5a097aeff80ae91",
+  "accepted_protocol_commit": "b0a6e3edf33b61bb44f36a9196dbdd046fee8e57",
+  "primary_receipt": "retrieval-summary.json; unchanged; strict raw-hash gate remains mandatory",
+  "original_export_recheck": {
+    "completed_utc": "2027-01-01T06:12:10Z",
+    "source": "Codex fresh requests to the four frozen IEM URLs",
+    "raw_sha256_matches": {
+      "jan2024": "157499075a6cb2ac78e729aa337363afe8c6c648414f415aa7d1f2ba9898d124",
+      "mar2024": "5c212aaf972b8714dfef7fbe42ec90e9d2f0a6231df699a65fbe98bd184c9441",
+      "dec2024": "e505266806694ab607e96c870f8cc3b8934d10fccd91681b16c4cc9c964e73d3",
+      "cold_dry_pilot": "b471cb00f6e15301502ab2073513d369067525b2570b7cbc2753ee479e0d21f2"
+    },
+    "committed_summary_byte_identical": true,
+    "raw_files_committed": false
+  },
+  "dom_independent_alternate": {
+    "review_url": "https://github.com/mefferso/black_ice/pull/55#issuecomment-8273184793",
+    "reported_utc": "2027-01-01T04:37:55Z",
+    "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/rwis.py?network=IA_RWIS&src=atmos&stations=RAMI4%2CRCII4%2CERYI4&sts=2024-01-08T00%3A00Z&ets=2024-01-16T03%3A00Z&tz=UTC&what=txt&delim=comma&gis=true",
+    "raw_sha256": "cf2091693feca144bcbe4ccb690d3dfbf95ca2fc88166a36d673c0f1224bf107",
+    "guard_rows": 2336,
+    "candidate_window_rows": 1250,
+    "candidate_window_numeric_temperature_fields": 2778,
+    "descriptive_coverage_and_gap_summary_matches_as_reported_by_dom": true,
+    "raw_bytes_available_in_this_session": false,
+    "field_level_or_row_order_comparison": "unresolved; cannot infer the cause or equality of scientific values from aggregate counts"
+  },
+  "codex_independent_alternate": {
+    "completed_utc": "2027-01-01T06:12:52Z",
+    "source_server_header": "iemvs36-dc.agron.iastate.edu",
+    "comparison": {
+      "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/rwis.py?network=IA_RWIS&src=atmos&stations=RAMI4%2CRCII4%2CERYI4&sts=2024-01-08T00%3A00Z&ets=2024-01-16T03%3A00Z&tz=UTC&what=txt&delim=comma&gis=true",
+      "original_sha256": "157499075a6cb2ac78e729aa337363afe8c6c648414f415aa7d1f2ba9898d124",
+      "alternate_sha256": "780ece3e28425ed27a44aac6dfeafe456048e8398f5c237f8e98bce5d69fe199",
+      "original_bytes": 315111,
+      "alternate_bytes": 315111,
+      "original_rows": 2336,
+      "alternate_rows": 2336,
+      "csv_field_names_identical": true,
+      "common_station_times": 2336,
+      "original_only_station_times": 0,
+      "alternate_only_station_times": 0,
+      "station_time_order_identical": false,
+      "different_order_positions": 10,
+      "changed_common_row_field_counts": {},
+      "header_bytes_identical": true,
+      "data_line_byte_multiset_identical": true,
+      "original_sorted_line_sha256": "0f6052d85134dbef97d9facf2e23a2074c9cd007100a5880d93a44fd91f8cc53",
+      "alternate_sorted_line_sha256": "0f6052d85134dbef97d9facf2e23a2074c9cd007100a5880d93a44fd91f8cc53",
+      "descriptive_summary_equal_excluding_raw_hash": true
+    },
+    "conclusion": "Exact CSV header and data-record byte multiset match; 10 row positions differ. No field value, metadata, missingness or coverage changes in this specific alternate. This does not establish equivalence of Dom's different hash."
+  },
+  "weather_source_recheck": {
+    "completed_utc": "2027-01-01T06:12:52Z",
+    "ncei_2024_details_sha256": "c8cd847ae2e0feaf6966b531e2d221cc0649f76393953ca3ba2d1443ff7a1cfb",
+    "kamw_march_2024_sha256": "c52d178dd36436347c94185fbe28cea5b6a5fe04206802cf9ca42c5ada8ed48a",
+    "kamw_january_2025": "HTTP 429; original registered receipt remains, not newly reproduced"
+  },
+  "scope": "Development-only; no new windows, sites, holdout access, skill scoring, or raw redistribution."
+}
