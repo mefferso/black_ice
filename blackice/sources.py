@@ -469,19 +469,40 @@ def mrms_points(end, locations, product, archive=False):
 
 
 def qpe_hours(ends, locations, runtime, latest, archive=False):
+    geometry = sorted([[point["code"], point["lat"], point["lon"]] for point in locations])
+    final_product = "MultiSensor_QPE_01H_Pass2"
+
+    def complete(result):
+        points = result["points"]
+        return (set(points) == {code for code, _, _ in geometry}
+                and all(bounded(value, 0, 500) is not None for value in points.values()))
+
     def acquire(end):
         key = end.strftime("%Y%m%d%H")
         # Cache the settled Pass2, retry preliminary Pass1 on the next cycle.
         path = runtime / "qpe" / f"{key}.json"
-        if path.exists():
-            return end, json.loads(path.read_text())
+        metadata = dict(version=1, geometry=geometry, end=end.isoformat(),
+                        url=mrms_url(end, final_product, archive))
+        try:
+            cache = json.loads(path.read_text())
+            result = cache["result"]
+            if (cache["metadata"] == metadata and result["product"] == final_product
+                    and result["url"] == metadata["url"] and complete(result)):
+                return end, result
+            LOG.warning("mrms_cache_invalid end=%s", end.isoformat())
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            LOG.warning("mrms_cache_unreadable end=%s", end.isoformat())
         passes = ("Pass2",) if archive or latest - end >= 2 * HOUR else ("Pass2", "Pass1")
         for name in passes:
             product = f"MultiSensor_QPE_01H_{name}"
             try:
                 result = mrms_points(end, locations, product, archive)
-                if name == "Pass2":
-                    atomic_json(path, result)
+                if name == "Pass2" and complete(result):
+                    atomic_json(path, dict(metadata=metadata, result=result))
+                elif name == "Pass2":
+                    LOG.warning("mrms_partial end=%s", end.isoformat())
                 return end, result
             except Exception as exc:  # Includes GRIB decoder errors and optional dependency failures.
                 level = logging.INFO if isinstance(exc, HTTPError) and exc.code == 404 else logging.WARNING

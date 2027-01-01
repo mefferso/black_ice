@@ -102,7 +102,11 @@ function drawDetails(point, row) {
   }
   const evidence = precipitationEvidence(point, hour);
   const amount = ({total, missing}) => `${depthWithUnit(total, 2)}${missing ? ` known · ${missing} missing hours` : ''}`;
-  element('p', `Prior ${point.antecedent?.length || 0} h MRMS: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
+  const products = new Set((point.antecedent || []).filter(row => Number.isFinite(row.qpf_mm))
+    .map(row => row.qpe_product?.startsWith('MultiSensor') ? 'MRMS' :
+      row.qpe_product === 'METAR one-hour amount' ? 'METAR' : 'source unavailable'));
+  const sources = products.size ? ` (${[...products].join(' + ')})` : '';
+  element('p', `Prior ${point.antecedent?.length || 0} h precipitation${sources}: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
   if (evidence.dryInputs) element('p', 'No precipitation in tracked inputs; older residual moisture is not ruled out.', parent);
   if (risk.index > 0) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
   element('p', risk.drivers.join(' · '), parent);

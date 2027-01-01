@@ -67,3 +67,5 @@ For issue #16, a positive hourly accumulation remains unallocated if any report 
 | Positive | Mixed, missing or unsupported phase | Retain the amount as unresolved and unallocated |
 
 Freezing fog remains outside precipitation accretion scope and retains the unresolved accretion treatment in near-freezing conditions. A zero input does not independently establish a dry surface or clear antecedent moisture uncertainty.
+
+For #18, checkpoint compatibility includes location configuration and the source preprocessing revision. Incompatible or malformed data is skipped. Final MRMS cache entries carry hour, geometry, product and source URL, and are reusable only with a complete validated point set. Preliminary and partial data remain usable for their valid points for the current cycle. Location details identify MRMS and METAR evidence by their actual sources.

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import logging
+from math import isfinite
 from pathlib import Path
 import sys
 
@@ -21,7 +22,8 @@ MODEL_VERSION = "4.0-experimental.4"
 ICING_SCOPE = "precipitation_only"
 SETTINGS = Settings()
 SIGNATURE = hashlib.sha256(json.dumps(
-    [MODEL_VERSION, ICING_SCOPE, asdict(SETTINGS), {key: list(value) for key, value in SURFACES.items()}],
+    [MODEL_VERSION, ICING_SCOPE, LOCATIONS,
+     hashlib.sha256(Path(__file__).with_name("sources.py").read_bytes()).hexdigest(), asdict(SETTINGS), {key: list(value) for key, value in SURFACES.items()}],
     sort_keys=True).encode()).hexdigest()[:16]
 LOG = logging.getLogger(__name__)
 
@@ -112,13 +114,31 @@ def readiness(points, unavailable_metar_stations=()):
                 incomplete_metar_stations=list(unavailable_metar_stations))
 
 
+def valid_checkpoint(state):
+    thermal = (state.pavement, state.substrate)
+    water = (state.liquid, state.snow, state.refreezing, state.active)
+    return (all(type(value) in (int, float) and isfinite(value) for value in (*thermal, *water))
+            and all(value >= 0 for value in water)
+            and all(type(value) is int and value >= 0 for value in (state.thermal_hours, state.warm_dry_hours))
+            and type(state.moisture_uncertain) is bool)
+
+
 def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous, grid_url, issued):
     states = {}
     checkpoints = {}
+    previous = previous if isinstance(previous, dict) else {}
     previous_time = observed_hours[0].isoformat()
+    snapshot = previous.get(previous_time)
     for surface in SURFACES:
-        saved = previous.get(previous_time, {}).get(surface)
-        states[surface] = State(**saved) if saved is not None else None
+        saved = snapshot.get(surface) if isinstance(snapshot, dict) else None
+        try:
+            state = State(**saved) if saved is not None else None
+            if state is not None and not valid_checkpoint(state):
+                raise ValueError("Invalid surface state")
+        except (TypeError, ValueError):
+            LOG.warning("observation_checkpoint_invalid point=%s surface=%s", loc["code"], surface)
+            state = None
+        states[surface] = state
     checkpoints[previous_time] = {name: asdict(state) if state else None for name, state in states.items()}
     for when, forcing in zip(observed_hours, actual):
         for surface, properties in SURFACES.items():
@@ -142,7 +162,7 @@ def point_forecast(loc, observed_hours, forecast_hours, actual, future, previous
 def load_state(path):
     try:
         document = json.loads(path.read_text())
-        if document["signature"] == SIGNATURE:
+        if document["signature"] == SIGNATURE and isinstance(document["points"], dict):
             return document["points"]
     except (OSError, ValueError, KeyError, TypeError):
         LOG.info("observation_checkpoints_unavailable")

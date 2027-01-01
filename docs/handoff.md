@@ -22,3 +22,5 @@ All P1–P5 tasks proposed in issues, not implemented. Future validation access 
 Issue #16 preserves unresolved METAR phase evidence across the hourly accumulation window. Controlled observations cover both report orders for PL, UP and PWINO. Independent QA is pending.
 
 Issue #17 separates zero-QPF phase uncertainty from missing amounts. Controlled comparisons cover known zero with missing phase and contradictory freezing precipitation. Independent review of false-clear risk and coverage is pending.
+
+Issue #18 checks checkpoint compatibility and MRMS cache integrity and displays actual antecedent precipitation sources. Independent QA is pending.
