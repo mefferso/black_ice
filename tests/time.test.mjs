@@ -22,3 +22,17 @@ test('Forcing interval keeps both zones across the repeated hour', () => {
   assert.match(formatInterval('2025-11-02T06:00:00Z', '2025-11-02T07:00:00Z'),
     /1:00 AM CDT.*1:00 AM CST/);
 });
+
+test('stale initialization selects the interval containing now and reports expiration separately', async () => {
+  const { forecastStatus, defaultForecastHour } = await import('../site/time.mjs');
+  const iso = hour => new Date(hour * 3600000).toISOString();
+  const publication = {generated_at: iso(0), stale_after_hours: 3, points: [{
+    hours: [2, 3, 4, 5].map(hour => ({interval_start: iso(hour), state_time: iso(hour + 1)})),
+  }]};
+  assert.equal(forecastStatus(null, 0), 'unavailable');
+  assert.equal(defaultForecastHour(publication, 3 * 3600000), 1);
+  assert.equal(forecastStatus(publication, 4 * 3600000), 'stale');
+  assert.equal(defaultForecastHour(publication, 4 * 3600000), 2);
+  assert.equal(forecastStatus(publication, 6 * 3600000), 'expired');
+  assert.equal(defaultForecastHour(publication, 6 * 3600000), 0);
+});

@@ -53,3 +53,34 @@ Schema 2 of `forecast.json` includes model and configuration versions, generatio
 After Pages confirms deployment, the archive job extracts the same `forecast.json` from the Pages artifact. The compressed cycle bundle includes those exact bytes and a manifest with generation and deployment times, valid-time bounds, model/configuration versions, commit, workflow run and SHA-256 digest. The forecast preserves the input intervals, NDFD issue times, MRMS/METAR provenance and coverage and uncertainty for each point and surface.
 
 Each cycle is stored as a write-once GitHub Actions artifact for up to 90 days, subject to repository retention. The job also appends that bundle to one GitHub Release draft per UTC month and publishes a completed month as a prerelease when a later month is ingested. Curated monthly releases avoid growing the source Git history and keep each release under GitHub's 1,000-asset limit at an hourly cadence. The workflow rejects replacement of an archived cycle with a different digest. Repository-level immutable releases, when enabled by an administrator, additionally lock the published monthly assets. Pending reviews, failed deployments and local reconstructions never enter this production collection.
+
+For issue #16, a positive hourly accumulation remains unallocated if any report from the selected station inside the accumulation window shows unsupported hydrometeors or PWINO, or if supported phases compete. This applies to MRMS and eligible METAR one-hour fallback amounts. Phase evidence identifies the reports with unresolved phase.
+
+### Zero and unresolved precipitation evidence (#17)
+
+| Amount evidence | Phase or weather evidence | Model treatment |
+| --- | --- | --- |
+| Zero | No precipitation identified or phase unavailable | No new water and no added moisture uncertainty from phase alone |
+| Zero | Supported precipitation indicated, or NDFD ice/snow amount positive | Conflicting amount is unavailable; no allocation |
+| Missing or trace without measurable amount | Any phase | No allocation; moisture remains uncertain |
+| Positive | Resolved supported phase | Allocate to the indicated reservoir |
+| Positive | Mixed, missing or unsupported phase | Retain the amount as unresolved and unallocated |
+
+Freezing fog remains outside precipitation accretion scope and retains the unresolved accretion treatment in near-freezing conditions. A zero input does not independently establish a dry surface or clear antecedent moisture uncertainty.
+
+For #18, checkpoint compatibility includes location configuration and the source preprocessing revision. Incompatible or malformed data is skipped. Final MRMS cache entries carry hour, geometry, product and source URL, and are reusable only with a complete validated point set. Preliminary and partial data remain usable for their valid points for the current cycle. Location details identify MRMS and METAR evidence by their actual sources.
+
+### Publication checks (#19)
+
+The schema-2 validator rejects nonfinite and out-of-range forcing and surface values, inconsistent precipitation phase and confidence, and missing scored state values. Publication, Pages deployment and forecast archive events record health independently. Exact-byte archive tests and tests for retained publication on acquisition failure remain release checks. CI runs the app in Chromium at desktop and mobile sizes against controlled forecast data and source failure.
+### Thermal forcing gaps
+
+For issue #15, a single hour bracketed by complete hours in one forcing series uses linear interpolation for missing thermal variables, with provenance in the surface flags. Source values and precipitation inputs remain as received. Observations and forecast hours are processed separately. Across a longer or unbracketed gap the model retains historical reservoirs for conditional, mass-balanced computation and suppresses surface depths and icing classifications. Publication resumes after the existing warm-dry moisture reset and thermal spin-up criteria have both been met. This conservative rule can reduce scored coverage during prolonged cold. Conditional budget closure cannot establish whether historical ice persisted.
+
+### Phase 1 independent QA follow-up
+
+Routine METAR P groups are report-relative. The source records the previous routine report and report end and evaluates same-station bodies and timestamped precipitation remarks within the accumulation. A clean offset fallback is disclosed as an hourly proxy. Partial SPECI amounts and amounts overlapping represented MRMS or earlier fallback intervals are excluded from QPF. Eligible routine amounts with unidentifiable bounds or competing phase remain unresolved. MRMS retains its own UTC accumulation axis.
+
+Isolated thermal interpolation publishes effective terms and source brackets alongside raw forcing. The modeled state carries the latest interpolation lineage and reports conditional confidence while it persists. That lineage clears after the configured spin-up duration has elapsed following interpolation and the warm-dry reset condition is met. Observation checkpoints contain only observation-driven state. The new checkpoint revision requires explicit reservoirs, physically bounded temperatures and coherent counters before reuse.
+
+New publications carry initial and final energy terms for independent closure checks. The validator checks scored budgets, allows for rounded depth precision in the glaze index and recomputes episodes from hourly rows. Earlier schema-2 archive assets retain their original bytes.

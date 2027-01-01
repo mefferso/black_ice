@@ -77,10 +77,12 @@ class AuditSources(unittest.TestCase):
         _, item = step(established(-4), forcing(-3, -3, qpf=3.4, phase=phase, fog=fog, cloud=1))
         self.assertGreater(item["snow_swe_mm"], 3)
         self.assertLess(item["ice_mm"], .1)
-        unknown_phase, fog = metar_phase("METAR KBTR 210853Z UP RMK AO2", 0)
-        _, item = step(established(-3), forcing(-3, -5, cloud=1, phase=unknown_phase, fog=fog))
-        self.assertIsNone(item["index"])
         qpes = {NIGHT + HOUR: {"product": "test", "points": {LOCATION["code"]: 0}}}
+        unsupported = report(rawOb="METAR KBTR 210953Z UP RMK AO2")
+        actual = next(observations(LOCATION, [NIGHT], [unsupported], qpes))
+        self.assertIsNone(actual["qpf_mm"])
+        _, item = step(established(-3), actual)
+        self.assertIsNone(item["index"])
         trace = report(rawOb=report()["rawOb"] + " P0000")
         self.assertIsNone(next(observations(LOCATION, [NIGHT], [trace], qpes))["qpf_mm"])
 
@@ -127,6 +129,25 @@ class AuditSources(unittest.TestCase):
                 self.assertLess(modeled["ice_mm"], .1)
                 self.assertNotEqual(modeled["category"], "Minimal")
                 self.assertIn("precipitation_phase", modeled["uncertainty"])
+
+        for unsupported in ("PL", "UP", "RMK PWINO"):
+            for early, late in ((unsupported, "-FZRA"), ("-FZRA", unsupported)):
+                with self.subTest(unsupported=unsupported, order=(early, late)):
+                    evidence = []
+                    for minute, code in ((15, early), (53, late)):
+                        if code.startswith("RMK"):
+                            item = weather(minute, "")
+                            item["rawOb"] += " " + code
+                        else:
+                            item = weather(minute, code)
+                        evidence.append(item)
+                    actual = next(observations(LOCATION, [NIGHT], evidence, qpes))
+                    self.assertIsNone(actual["phase"])
+                    self.assertEqual(actual["qpf_mm"], 3)
+                    self.assertTrue(any(row["unresolved_phase"] for row in actual["phase_evidence"]))
+                    _, modeled = step(established(-5), actual)
+                    self.assertEqual(modeled["budget"]["allocated_precip_mm"], 0)
+                    self.assertEqual(modeled["budget"]["unresolved_precip_mm"], 3)
 
         # The accumulation begins just after 09Z. A different nearby station
         # and the previous accumulation's endpoint cannot contradict KBTR.
@@ -222,8 +243,10 @@ class AuditPublication(unittest.TestCase):
             antecedent = [dict(observation_usable=near_obs, observation_age_minutes=5,
                                observation_status="usable" if near_obs else "missing",
                                observation_epoch=NIGHT.timestamp() if near_obs else None,
-                               qpf_mm=0 if near_obs else None, phase="none" if near_obs else None)
-                          for _ in range(SPINUP)]
+                               qpf_mm=0 if near_obs else None, phase="none" if near_obs else None,
+                               flags=[], interval_start=(NIGHT + (i - SPINUP) * HOUR).isoformat(),
+                               interval_end=(NIGHT + (i - SPINUP + 1) * HOUR).isoformat())
+                          for i in range(SPINUP)]
             hours = []
             for lead in range(HORIZON):
                 when = NIGHT + lead * HOUR
@@ -232,12 +255,21 @@ class AuditPublication(unittest.TestCase):
                     usable = scored(index, lead, surface)
                     row[surface] = dict(index=0 if usable else None, category="Minimal" if usable else "Unknown",
                                         flags=[] if usable else ["fixture"],
-                                        uncertainty=[] if usable else ["antecedent_moisture"], budget=None)
+                                        confidence="Limited" if usable else "Unavailable",
+                                        drivers=[], snow_status="below_indicator" if usable else "unknown",
+                                        pavement_c=0 if usable else None, liquid_mm=0 if usable else None,
+                                        ice_mm=0 if usable else None, snow_swe_mm=0 if usable else None,
+                                        uncertainty=[] if usable else ["antecedent_moisture"],
+                                        budget=dict.fromkeys(("initial_water_mm", "final_water_mm", "allocated_precip_mm",
+                                            "unresolved_precip_mm", "liquid_runoff_mm", "vapor_exchange_mm",
+                                            "mass_residual_mm", "initial_energy_j_m2", "final_energy_j_m2",
+                                            "external_energy_j_m2", "phase_energy_j_m2", "energy_residual_j_m2"), 0)
+                                        if usable else None)
                 hours.append(row)
-            point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent)
+            point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent, episodes={"road": [], "bridge": []})
             point["completeness"] = completeness(point)
             points.append(point)
-        return dict(schema=SCHEMA, icing_scope="precipitation_only", generated_at=NIGHT.isoformat(), research_guidance=True,
+        return dict(schema=SCHEMA, icing_scope="precipitation_only", generated_at=NIGHT.isoformat(), stale_after_hours=3, research_guidance=True,
                     points=points, readiness=readiness(points))
 
     def test_08_zero_and_one_scored_are_explicit_abstentions(self):
@@ -253,6 +285,24 @@ class AuditPublication(unittest.TestCase):
         self.assertEqual(document["points"][20]["completeness"]["antecedent"]["thermal"], 0)
         self.assertIn("Limited antecedent", " ".join(document["readiness"]["reasons"]))
         validate(document)
+
+    def test_invalid_forcing_and_surface_values_are_rejected(self):
+        document = self.document(lambda *_: True, lambda _: True)
+        row = document["points"][0]["hours"][0]
+        for key, invalid in (("cloud", 1.1), ("qpf_mm", float("nan")), ("dew_c", 15), ("phase", "frost")):
+            with self.subTest(key=key):
+                original = row[key]
+                row[key] = invalid
+                with self.assertRaises(ValueError):
+                    validate(document)
+                row[key] = original
+        for key, invalid in (("confidence", "Unavailable"), ("ice_mm", -1), ("pavement_c", None)):
+            with self.subTest(key=key):
+                original = row["bridge"][key]
+                row["bridge"][key] = invalid
+                with self.assertRaises(ValueError):
+                    validate(document)
+                row["bridge"][key] = original
 
     def test_08_source_outage_keeps_last_publication(self):
         document = self.document(lambda i, lead, s: False, lambda i: False)

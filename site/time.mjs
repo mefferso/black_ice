@@ -46,3 +46,17 @@ export function precipitationEvidence(point, hour) {
 
 /** Do not consume an older vapor-inclusive publication under a precipitation-only display. */
 export const isPrecipitationOnly = publication => publication?.icing_scope === 'precipitation_only';
+
+export function forecastStatus(publication, now) {
+  const hours = publication?.points?.[0]?.hours;
+  if (!hours?.length) return 'unavailable';
+  if (now >= Date.parse(hours.at(-1).state_time)) return 'expired';
+  return isStale(publication, now) ? 'stale' : 'current';
+}
+
+export function defaultForecastHour(publication, now) {
+  if (!publication?.points?.[0]?.hours?.length) return 0;
+  const hour = publication.points[0].hours.findIndex(row =>
+    Date.parse(row.interval_start) <= now && now < Date.parse(row.state_time));
+  return Math.max(0, hour);
+}

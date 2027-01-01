@@ -1,5 +1,6 @@
 """Hourly experimental surface model. Forcing is SI and each hour starts at validTime."""
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from math import asin, cos, exp, pi, radians, sin
 from typing import NamedTuple
 
@@ -47,6 +48,8 @@ class State:
     thermal_hours: int = 0
     moisture_uncertain: bool = True
     warm_dry_hours: int = 0
+    thermal_gap: bool = False
+    thermal_interpolation: dict | None = None
 
 
 def vapor_pressure(temp, over_ice=False):
@@ -87,10 +90,14 @@ def assess(state, forcing, config):
         flags.append("Antecedent moisture or ice is uncertain")
     if state.thermal_hours < config.initial_thermal_hours:
         flags.append("Thermal spin-up incomplete")
+    if state.thermal_interpolation:
+        interpolation = state.thermal_interpolation
+        flags.append(f"Surface history depends on interpolated {interpolation['source']} thermal forcing at "
+                     f"{interpolation['interval_start']}")
     uncertainty = []
     for condition, code in (
         (forcing["qpf_mm"] is None, "precipitation_amount"),
-        (forcing["phase"] is None, "precipitation_phase"),
+        (forcing["qpf_mm"] != 0 and forcing["phase"] is None, "precipitation_phase"),
         (state.snow >= config.snow_notice_swe_mm, "snow_outside_index"),
         (state.moisture_uncertain, "antecedent_moisture"),
         (state.thermal_hours < config.initial_thermal_hours, "thermal_spinup"),
@@ -98,6 +105,8 @@ def assess(state, forcing, config):
         if condition:
             uncertainty.append(code)
     incomplete = bool(uncertainty)
+    if state.thermal_interpolation:
+        uncertainty.append("thermal_interpolation")
     if incomplete and index == 0:
         index = None
     category = ("Unknown" if index is None else "High" if index >= config.high_index
@@ -133,13 +142,19 @@ def advance(state, forcing, when, location, surface, config=Settings()):
     if air is None or dew is None or wind is None or cloud is None:
         if state:
             state.moisture_uncertain = True
+            state.thermal_gap = True
             state.thermal_hours = state.warm_dry_hours = 0
         return state, unknown(forcing, "Required thermal forcing missing or stale")
     if state is None:
         state = State(air, air)
 
+    if forcing.get("thermal_interpolation"):
+        state.thermal_interpolation = forcing["thermal_interpolation"]
     amount, phase = forcing["qpf_mm"], forcing["phase"]
-    if amount is None or phase is None:
+    if amount == 0 and phase in ("rain", "snow", "active"):
+        amount = None
+        forcing = dict(forcing, qpf_mm=None, flags=[*forcing["flags"], "Precipitation indicated with zero amount"])
+    if amount is None or (amount > 0 and phase is None):
         state.moisture_uncertain = True
     vapor_air = vapor_pressure(min(air, dew))
     kelvin = air + 273.15
@@ -212,11 +227,17 @@ def advance(state, forcing, when, location, surface, config=Settings()):
 
     state.thermal_hours += 1
     # Explicit conditional reset of an unknown initial film after sustained warm drying.
-    warm_dry = (amount == 0 and phase == "none" and not forcing.get("freezing_fog") and state.pavement > 5
+    warm_dry = (amount == 0 and phase in ("none", None) and not forcing.get("freezing_fog") and state.pavement > 5
                 and state.liquid + state.snow + state.refreezing + state.active < 0.001)
     state.warm_dry_hours = state.warm_dry_hours + 1 if warm_dry else 0
     if state.warm_dry_hours >= 8:
         state.moisture_uncertain = False
+    if state.thermal_gap and state.warm_dry_hours >= 8 and state.thermal_hours >= config.initial_thermal_hours:
+        state.thermal_gap = False
+    if state.thermal_interpolation and state.warm_dry_hours >= 8:
+        interpolated = datetime.fromisoformat(state.thermal_interpolation["interval_start"])
+        if when - interpolated >= timedelta(hours=config.initial_thermal_hours):
+            state.thermal_interpolation = None
     result = assess(state, forcing, config)
     final_mass = stored_water(state)
     final_energy = surface.heat_capacity * state.pavement + config.ground_capacity * state.substrate
@@ -225,6 +246,7 @@ def advance(state, forcing, when, location, surface, config=Settings()):
                             unresolved_precip_mm=None if amount is None else max(0, amount - allocated),
                             vapor_exchange_mm=vapor_total, liquid_runoff_mm=runoff,
                             mass_residual_mm=final_mass - initial_mass - allocated - vapor_total + runoff,
+                            initial_energy_j_m2=initial_energy, final_energy_j_m2=final_energy,
                             external_energy_j_m2=forcing_energy, phase_energy_j_m2=phase_energy,
                             energy_residual_j_m2=final_energy - initial_energy - forcing_energy - phase_energy)
     if ((phase == "active" or forcing.get("freezing_fog"))
@@ -232,4 +254,9 @@ def advance(state, forcing, when, location, surface, config=Settings()):
         result["flags"].append("Freezing fog accretion is outside model scope; no reliable precipitation-ice estimate" if forcing.get("freezing_fog") else "Freezing weather indicated with unresolved accretion")
         result["uncertainty"].append("accretion_unresolved")
         result["index"], result["category"], result["confidence"] = None, "Unknown", "Unavailable"
+    if state.thermal_gap:
+        censored = unknown(forcing, "Surface state unresolved after a thermal forcing gap")
+        # Budgets are conditional on the retained state and do not verify persistence.
+        censored["budget"] = result["budget"]
+        return state, censored
     return state, result

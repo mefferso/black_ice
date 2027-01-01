@@ -1,4 +1,5 @@
-import { formatTime, formatInterval, isStale, icingSignals, icingSignal, precipitationEvidence, isPrecipitationOnly } from './time.mjs';
+import { validPublication } from './publication.mjs';
+import { formatTime, formatInterval, forecastStatus, defaultForecastHour, icingSignals, icingSignal, precipitationEvidence } from './time.mjs';
 import { toInches, formatInches } from './depth.mjs';
 
 const $ = id => document.getElementById(id);
@@ -9,6 +10,8 @@ const depthWithUnit = (millimeters, precision) => Number.isFinite(millimeters)
 const fahrenheit = value => Number.isFinite(value) ? value * 1.8 + 32 : null;
 let forecast, map, markerLayer, light, dark, bounds, timer;
 let hour = 0;
+let manualHour = false;
+let refreshFailed = false;
 let selected = 0;
 let surface = 'bridge';
 
@@ -45,13 +48,32 @@ function fitMap() {
   map.fitBounds(bounds);
 }
 
+function setValidInterval(interval) {
+  const historical = forecastStatus(forecast, Date.now()) === 'expired' ? 'Historical forecast · ' : '';
+  $('valid').textContent = `${historical}${interval} · Surface estimates at interval end`;
+}
+
+function updateClock() {
+  if (!forecast) return;
+  const now = Date.now();
+  if (!manualHour && forecastStatus(forecast, now) !== 'expired') {
+    const current = defaultForecastHour(forecast, now);
+    if (current !== hour) {
+      hour = current;
+      render();
+    }
+  }
+  const row = forecast.points[selected].hours[hour];
+  setValidInterval(formatInterval(row.interval_start, row.state_time));
+  setFreshness();
+}
+
 function setFreshness() {
-  const stale = isStale(forecast, Date.now());
-  const nowCovered = Date.now() < Date.parse(forecast.points[0].hours.at(-1).state_time);
-  const status = !nowCovered ? 'Expired' : stale ? 'Stale' : null;
+  const status = {expired: 'Expired · Historical guidance only', stale: 'Stale'}[forecastStatus(forecast, Date.now())];
   const coverage = forecast.readiness.status === 'abstain' ? 'Insufficient regional data' :
     forecast.readiness.status === 'degraded' ? 'Partial coverage' : null;
-  $('notice').textContent = ['Updated ' + formatTime(forecast.generated_at), status, coverage]
+  $('notice').textContent = ['Updated ' + formatTime(forecast.generated_at), status, coverage,
+    refreshFailed ? 'Update failed · Showing last valid forecast' : null]
     .filter(Boolean).join(' · ');
   $('notice').title = forecast.readiness.reasons.join(' · ');
 }
@@ -102,7 +124,11 @@ function drawDetails(point, row) {
   }
   const evidence = precipitationEvidence(point, hour);
   const amount = ({total, missing}) => `${depthWithUnit(total, 2)}${missing ? ` known · ${missing} missing hours` : ''}`;
-  element('p', `Prior ${point.antecedent?.length || 0} h MRMS: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
+  const products = new Set((point.antecedent || []).filter(row => Number.isFinite(row.qpf_mm))
+    .map(row => row.qpe_product?.startsWith('MultiSensor') ? 'MRMS' :
+      row.qpe_product === 'METAR one-hour amount' ? 'METAR' : 'source unavailable'));
+  const sources = products.size ? ` (${[...products].join(' + ')})` : '';
+  element('p', `Prior ${point.antecedent?.length || 0} h precipitation${sources}: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
   if (evidence.dryInputs) element('p', 'No precipitation in tracked inputs; older residual moisture is not ruled out.', parent);
   if (risk.index > 0) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
   element('p', risk.drivers.join(' · '), parent);
@@ -255,7 +281,7 @@ function render() {
   const point = forecast.points[selected];
   const row = point.hours[hour];
   const interval = formatInterval(row.interval_start, row.state_time);
-  $('valid').textContent = `${interval} · Surface estimates at interval end`;
+  setValidInterval(interval);
   $('hour').value = hour;
   $('hour').setAttribute('aria-valuetext', interval);
   $('lead').textContent = `+${hour + 1} h`;
@@ -283,16 +309,18 @@ function stop() {
 function step(change) {
   if (!forecast) return;
   stop();
+  manualHour = true;
   hour = Math.min(forecast.points[0].hours.length - 1, Math.max(0, hour + change));
   render();
 }
 
-$('hour').oninput = () => { stop(); hour = Number($('hour').value); render(); };
+$('hour').oninput = () => { stop(); manualHour = true; hour = Number($('hour').value); render(); };
 $('previous').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('fit').onclick = fitMap;
 $('play').onclick = () => {
   if (timer) { stop(); return; }
+  manualHour = true;
   $('play').textContent = 'Pause';
   $('play').setAttribute('aria-pressed', 'true');
   timer = setInterval(() => { hour = (hour + 1) % forecast.points[0].hours.length; render(); }, 1000);
@@ -324,14 +352,19 @@ async function refresh() {
     const response = await fetch('./forecast.json', {cache: 'no-cache'});
     if (!response.ok) throw new Error('Forecast unavailable');
     const candidate = await response.json();
-    if (candidate.schema !== 2 || !isPrecipitationOnly(candidate) || candidate.points.length !== 30 ||
-        candidate.points.some(point => point.hours.length !== 72)) throw new Error('Invalid forecast dataset');
-    if (forecast && candidate.generated_at <= forecast.generated_at) return;
-    const chosenTime = forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
+    if (!validPublication(candidate)) throw new Error('Invalid forecast dataset');
+    refreshFailed = false;
+    if (forecast && Date.parse(candidate.generated_at) <= Date.parse(forecast.generated_at)) {
+      updateClock();
+      return;
+    }
+    const chosenTime = manualHour && forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
     forecast = candidate;
     if (chosenTime) {
       const offset = (chosenTime - Date.parse(forecast.points[0].hours[0].state_time)) / 3600000;
       hour = Math.max(0, Math.min(71, offset));
+    } else {
+      hour = defaultForecastHour(candidate, Date.now());
     }
     $('table').hidden = false;
     for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point']) $(name).disabled = false;
@@ -348,12 +381,13 @@ async function refresh() {
     choosePoint(selected);
     setFreshness();
   } catch (error) {
-    if (forecast) setFreshness();
+    refreshFailed = true;
+    if (forecast) updateClock();
     else $('notice').textContent = 'Forecast unavailable';
     console.warn(error.message);
   }
 }
 
 refresh();
-setInterval(() => { if (forecast) setFreshness(); }, 60000);
+setInterval(updateClock, 60000);
 setInterval(refresh, 300000);
