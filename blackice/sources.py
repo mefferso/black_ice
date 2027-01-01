@@ -210,6 +210,9 @@ def ndfd_hours(properties, hours, now):
         if ice and phase != "active":
             flags.append("NDFD ice accumulation with unresolved hourly phase")
             phase = None
+        if qpf == 0 and ((ndfd_weather_types(wx) or set()) - NDFD_NONPRECIPITATION or ice or snow):
+            qpf = None
+            flags.append("Precipitation indicated with zero NDFD QPF")
         if dew is not None and air is not None and dew > air + 2:
             dew = None
             flags.append("Dew point failed consistency check")
@@ -401,14 +404,13 @@ def observations(loc, hours, reports, qpes, unavailable=()):
             marker = "METAR one-hour amount"
         phase, fog = metar_phase(raw, amount)
         phase_evidence = []
-        if amount is not None and amount > 0 and marker and station:
+        kinds, _, unsupported = metar_weather(raw)
+        if amount is not None and marker and station:
             # The phase can transition anywhere inside (start, end], even if the
             # earlier report is too old to serve as the end-of-hour thermal proxy.
             window = sorted((source for _, source, _, _ in stations
                              if source["icaoId"] == station and hour.timestamp() < source["obsTime"] <= mark),
                             key=lambda source: source["obsTime"])
-            kinds = set()
-            unsupported = False
             for source in window:
                 source_raw = source.get("rawOb") or ""
                 known, source_fog, source_unknown = metar_weather(source_raw)
@@ -427,7 +429,7 @@ def observations(loc, hours, reports, qpes, unavailable=()):
             flags.append("Antecedent precipitation phase unresolved")
         if marker == "MultiSensor_QPE_01H_Pass1":
             flags.append("Preliminary MRMS accumulation")
-        if amount == 0 and (trace or phase in ("rain", "snow", "active")):
+        if amount == 0 and (trace or kinds or unsupported):
             amount = None
             flags.append("METAR precipitation or trace with zero MRMS amount")
             if trace and phase == "none":

@@ -20,3 +20,5 @@ Precipitation-only including no positive vapor contribution via later refreeze; 
 All P1–P5 tasks proposed in issues, not implemented. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
 
 Issue #16 preserves unresolved METAR phase evidence across the hourly accumulation window. Controlled observations cover both report orders for PL, UP and PWINO. Independent QA is pending.
+
+Issue #17 separates zero-QPF phase uncertainty from missing amounts. Controlled comparisons cover known zero with missing phase and contradictory freezing precipitation. Independent review of false-clear risk and coverage is pending.

@@ -77,10 +77,12 @@ class AuditSources(unittest.TestCase):
         _, item = step(established(-4), forcing(-3, -3, qpf=3.4, phase=phase, fog=fog, cloud=1))
         self.assertGreater(item["snow_swe_mm"], 3)
         self.assertLess(item["ice_mm"], .1)
-        unknown_phase, fog = metar_phase("METAR KBTR 210853Z UP RMK AO2", 0)
-        _, item = step(established(-3), forcing(-3, -5, cloud=1, phase=unknown_phase, fog=fog))
-        self.assertIsNone(item["index"])
         qpes = {NIGHT + HOUR: {"product": "test", "points": {LOCATION["code"]: 0}}}
+        unsupported = report(rawOb="METAR KBTR 210953Z UP RMK AO2")
+        actual = next(observations(LOCATION, [NIGHT], [unsupported], qpes))
+        self.assertIsNone(actual["qpf_mm"])
+        _, item = step(established(-3), actual)
+        self.assertIsNone(item["index"])
         trace = report(rawOb=report()["rawOb"] + " P0000")
         self.assertIsNone(next(observations(LOCATION, [NIGHT], [trace], qpes))["qpf_mm"])
 

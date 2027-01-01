@@ -90,7 +90,7 @@ def assess(state, forcing, config):
     uncertainty = []
     for condition, code in (
         (forcing["qpf_mm"] is None, "precipitation_amount"),
-        (forcing["phase"] is None, "precipitation_phase"),
+        (forcing["qpf_mm"] != 0 and forcing["phase"] is None, "precipitation_phase"),
         (state.snow >= config.snow_notice_swe_mm, "snow_outside_index"),
         (state.moisture_uncertain, "antecedent_moisture"),
         (state.thermal_hours < config.initial_thermal_hours, "thermal_spinup"),
@@ -139,7 +139,10 @@ def advance(state, forcing, when, location, surface, config=Settings()):
         state = State(air, air)
 
     amount, phase = forcing["qpf_mm"], forcing["phase"]
-    if amount is None or phase is None:
+    if amount == 0 and phase in ("rain", "snow", "active"):
+        amount = None
+        forcing = dict(forcing, qpf_mm=None, flags=[*forcing["flags"], "Precipitation indicated with zero amount"])
+    if amount is None or (amount > 0 and phase is None):
         state.moisture_uncertain = True
     vapor_air = vapor_pressure(min(air, dew))
     kelvin = air + 273.15
@@ -212,7 +215,7 @@ def advance(state, forcing, when, location, surface, config=Settings()):
 
     state.thermal_hours += 1
     # Explicit conditional reset of an unknown initial film after sustained warm drying.
-    warm_dry = (amount == 0 and phase == "none" and not forcing.get("freezing_fog") and state.pavement > 5
+    warm_dry = (amount == 0 and phase in ("none", None) and not forcing.get("freezing_fog") and state.pavement > 5
                 and state.liquid + state.snow + state.refreezing + state.active < 0.001)
     state.warm_dry_hours = state.warm_dry_hours + 1 if warm_dry else 0
     if state.warm_dry_hours >= 8:

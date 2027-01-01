@@ -55,3 +55,15 @@ After Pages confirms deployment, the archive job extracts the same `forecast.jso
 Each cycle is stored as a write-once GitHub Actions artifact for up to 90 days, subject to repository retention. The job also appends that bundle to one GitHub Release draft per UTC month and publishes a completed month as a prerelease when a later month is ingested. Curated monthly releases avoid growing the source Git history and keep each release under GitHub's 1,000-asset limit at an hourly cadence. The workflow rejects replacement of an archived cycle with a different digest. Repository-level immutable releases, when enabled by an administrator, additionally lock the published monthly assets. Pending reviews, failed deployments and local reconstructions never enter this production collection.
 
 For issue #16, a positive hourly accumulation remains unallocated if any report from the selected station inside the accumulation window shows unsupported hydrometeors or PWINO, or if supported phases compete. This applies to MRMS and eligible METAR one-hour fallback amounts. Phase evidence identifies the reports with unresolved phase.
+
+### Zero and unresolved precipitation evidence (#17)
+
+| Amount evidence | Phase or weather evidence | Model treatment |
+| --- | --- | --- |
+| Zero | No precipitation identified or phase unavailable | No new water and no added moisture uncertainty from phase alone |
+| Zero | Supported precipitation indicated, or NDFD ice/snow amount positive | Conflicting amount is unavailable; no allocation |
+| Missing or trace without measurable amount | Any phase | No allocation; moisture remains uncertain |
+| Positive | Resolved supported phase | Allocate to the indicated reservoir |
+| Positive | Mixed, missing or unsupported phase | Retain the amount as unresolved and unallocated |
+
+Freezing fog remains outside precipitation accretion scope and retains the unresolved accretion treatment in near-freezing conditions. A zero input does not independently establish a dry surface or clear antecedent moisture uncertainty.
