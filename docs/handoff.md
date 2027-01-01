@@ -41,3 +41,7 @@ Dom's final code acceptance and owner-authorized deployment are complete. The [o
 ## Phase 2.1 source investigation
 
 The owner authorized Phase 2 research under tracker #35. Issue #20 is in progress. The current source-access recheck and its blockers are recorded in [pavement observation feasibility](pavement-observations.md#phase-21-access-check). Independent sample retrieval and station metadata remain outstanding. Phase 1 cadence monitoring continues separately. Phase 3 remains deferred.
+
+## Phase 2.2 protocol and pilot
+
+Issue #20 remains open for Gulf Coast coverage and historical sensor mounting. Dom independently verified the Iowa sample and MADIS archive; the full evidence and original URLs are in the observation feasibility record. Issue #21 proposes event/site separation, provenance and deduplication, treatment and QC handling, metrics and issuance constraints in the validation protocol. A reproducible one-row MADIS pilot and its archive hash are in research/phase2. The Iowa endpoint returned 503 during this session; Dom's verified six-hour sample is retained as evidence. This is a proposed protocol awaiting independent review, not a frozen holdout or a skill assessment. #22 and Phase 3 remain deferred.
