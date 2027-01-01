@@ -1,5 +1,7 @@
 """Offline Chromium smoke test using the application and a schema-2 forecast."""
 import os
+from copy import deepcopy
+from datetime import datetime, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,6 +10,53 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 from test_qa import AuditPublication
+
+
+def check_clock_and_refresh(page, fixture):
+    generation = datetime.fromisoformat(fixture["generated_at"])
+    page.clock.install(time=generation + timedelta(hours=2, minutes=59, seconds=10))
+    page.reload()
+    expect(page.locator("#lead")).to_have_text("+3 h")
+    expect(page.locator("#notice")).not_to_contain_text("Stale")
+    page.clock.fast_forward(60_000)
+    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#notice")).to_contain_text("Stale")
+    # An unchanged publication must continue advancing in automatic mode.
+    with page.expect_response(lambda response: response.url.endswith("/forecast.json")):
+        page.clock.fast_forward(3_600_000)
+    expect(page.locator("#lead")).to_have_text("+5 h")
+    page.locator("#previous").click()
+    expect(page.locator("#lead")).to_have_text("+4 h")
+    page.clock.fast_forward(3_600_000)
+    expect(page.locator("#lead")).to_have_text("+4 h")
+    page.locator("#point").select_option("1")
+    original = fixture["points"][1]["name"]
+
+    changed = deepcopy(fixture)
+    changed["generated_at"] = (generation + timedelta(minutes=1)).isoformat()
+    changed["points"][1]["name"] = "Recovered location"
+    malformed = deepcopy(changed)
+    del malformed["points"][1]["episodes"]
+    page.unroute("**/forecast.json")
+    page.route("**/forecast.json", lambda route: route.fulfill(json=malformed))
+    with page.expect_response(lambda response: response.url.endswith("/forecast.json")):
+        page.clock.fast_forward(300_000)
+    expect(page.locator("#notice")).to_contain_text("Update failed")
+    expect(page.locator("#series-caption")).to_contain_text(original)
+    expect(page.locator("#episodes")).to_contain_text("No positive modeled ice window")
+    expect(page.locator("#lead")).to_have_text("+4 h")
+    page.unroute("**/forecast.json")
+    page.route("**/forecast.json", lambda route: route.fulfill(json=changed))
+    with page.expect_response(lambda response: response.url.endswith("/forecast.json")):
+        page.clock.fast_forward(300_000)
+    expect(page.locator("#series-caption")).to_contain_text("Recovered location")
+    expect(page.locator("#notice")).not_to_contain_text("Update failed")
+    expect(page.locator("#lead")).to_have_text("+4 h")
+    page.clock.fast_forward(72 * 3_600_000)
+    expect(page.locator("#notice")).to_contain_text("Historical guidance only")
+    expect(page.locator("#valid")).to_contain_text("Historical forecast")
+    expect(page.locator("#lead")).to_have_text("+4 h")
+
 
 
 def main():
@@ -60,6 +109,7 @@ def main():
                 expect(page.locator("#series-caption")).to_contain_text("Road")
                 page.locator("#point").select_option("1")
                 expect(page.locator("#series-caption")).to_contain_text(fixture["points"][1]["name"])
+                check_clock_and_refresh(page, fixture)
                 assert not errors, errors
                 page.unroute("**/forecast.json")
                 page.route("**/forecast.json", lambda route: route.fulfill(status=503))

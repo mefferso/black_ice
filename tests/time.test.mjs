@@ -30,7 +30,7 @@ test('stale initialization selects the interval containing now and reports expir
     hours: [2, 3, 4, 5].map(hour => ({interval_start: iso(hour), state_time: iso(hour + 1)})),
   }]};
   assert.equal(forecastStatus(null, 0), 'unavailable');
-  assert.equal(defaultForecastHour(publication, 3 * 3600000), 0);
+  assert.equal(defaultForecastHour(publication, 3 * 3600000), 1);
   assert.equal(forecastStatus(publication, 4 * 3600000), 'stale');
   assert.equal(defaultForecastHour(publication, 4 * 3600000), 2);
   assert.equal(forecastStatus(publication, 6 * 3600000), 'expired');

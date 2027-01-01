@@ -55,7 +55,7 @@ export function forecastStatus(publication, now) {
 }
 
 export function defaultForecastHour(publication, now) {
-  if (forecastStatus(publication, now) !== 'stale') return 0;
+  if (!publication?.points?.[0]?.hours?.length) return 0;
   const hour = publication.points[0].hours.findIndex(row =>
     Date.parse(row.interval_start) <= now && now < Date.parse(row.state_time));
   return Math.max(0, hour);

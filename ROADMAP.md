@@ -1,6 +1,6 @@
 # Black Ice — development roadmap
 
-**Status as of 2026-12-31 CST:** Phase 0 merged; Phase 1 authorized and in progress. This is the canonical priority and dependency index, not an instruction to implement everything at once. [Open issues](https://github.com/mefferso/black_ice/issues) record live status; inspect them before assigning work. Update this document when scope or phase decisions change, and update [handoff](docs/handoff.md) at every meaningful transition.
+**Status as of 2026-12-31 CST:** Phase 0 merged; Phase 1 remediated for targeted independent re-review. This is the canonical priority and dependency index, not an instruction to implement everything at once. [Open issues](https://github.com/mefferso/black_ice/issues) record live status; inspect them before assigning work. Update this document when scope or phase decisions change, and update [handoff](docs/handoff.md) at every meaningful transition.
 
 **Objective:** Improve reliable, scientifically defensible, operationally useful timing guidance for precipitation-derived bridge/road icing across WFO LIX. The product is experimental, not a calibrated probability, traction or safety forecast.
 
@@ -11,7 +11,7 @@
 ## Phases and work items
 
 ### Phase 1 — Operational and scientific integrity · [tracker #34](https://github.com/mefferso/black_ice/issues/34)
-**In progress.**
+**Independent re-review pending.** Dom failed release readiness at 3404688. The combined candidate in draft PR #46 addresses high-priority #49, #50 and #52 and medium-priority #47, #48 and #51. All six issues remain open pending Dom’s targeted verdict.
 
 | ID | Issue | Work item |
 | --- | --- | --- |

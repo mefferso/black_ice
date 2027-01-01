@@ -65,18 +65,37 @@ def atomic_json(path, document):
     temporary.replace(path)
 
 
+NDFD_GRID_URL = re.compile(r"https://api\.weather\.gov/gridpoints/[A-Z]{3}/\d+,\d+")
+
+
 def get_grid(loc, runtime):
     path = runtime / "points" / f"{loc['code']}.json"
+    lookup = f"{NWS}/points/{loc['lat']},{loc['lon']}"
+    url = None
     try:
-        if path.exists() and time.time() - path.stat().st_mtime < 7 * 86400:
-            url = json.loads(path.read_text())["url"]
-        else:
-            points = json.loads(read_url(f"{NWS}/points/{loc['lat']},{loc['lon']}"))
+        if time.time() - path.stat().st_mtime < 7 * 86400:
+            cached = json.loads(path.read_text())
+            candidate = cached["url"]
+            if cached["version"] == 1 and cached["lookup"] == lookup and NDFD_GRID_URL.fullmatch(candidate):
+                url = candidate
+            else:
+                LOG.warning("ndfd_cache_invalid code=%s", loc["code"])
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError):
+        LOG.warning("ndfd_cache_unreadable code=%s", loc["code"])
+
+    try:
+        if url is None:
+            points = json.loads(read_url(lookup))
             url = points["properties"]["forecastGridData"]
-            if not re.fullmatch(r"https://api\.weather\.gov/gridpoints/[A-Z]{3}/\d+,\d+", url):
+            if not NDFD_GRID_URL.fullmatch(url):
                 raise ValueError("Unexpected NWS grid URL")
-            atomic_json(path, {"url": url})
-        return url, json.loads(read_url(url))["properties"]
+            atomic_json(path, {"version": 1, "lookup": lookup, "url": url})
+        properties = json.loads(read_url(url))["properties"]
+        if not isinstance(properties, dict):
+            raise ValueError("Invalid NDFD grid properties")
+        return url, properties
     except (OSError, ValueError, KeyError, TypeError) as exc:
         LOG.warning("ndfd_load_failed code=%s error=%s", loc["code"], type(exc).__name__)
         return None, {}
@@ -363,10 +382,54 @@ def metar_station_coverage(reports, hours):
             for station, value in coverage.items()}
 
 
+# Timing groups can concatenate several phases (SNE15FZRAB15) and
+# reuse the same weather code for an ending time (RAB10E35).
+METAR_TRANSITION = re.compile(r"((?:FZ)?(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP))((?:[BE]\d{2,4})+)")
+METAR_TRANSITION_TIME = re.compile(r"([BE])(\d{2}|\d{4})(?=[BE]|$)")
+
+
+def metar_transitions(raw, epoch, start, end):
+    reported = datetime.fromtimestamp(epoch, timezone.utc)
+    events = []
+    for token in raw.partition(" RMK ")[2].split():
+        groups = list(METAR_TRANSITION.finditer(token))
+        if not groups:
+            continue
+        for group in groups:
+            code, times = group.groups()
+            segments = METAR_TRANSITION_TIME.findall(times)
+            if "".join(event + clock for event, clock in segments) != times:
+                events.append(dict(code=code, event=None, time=None))
+                continue
+            for event, clock in segments:
+                hour = int(clock[:2]) if len(clock) == 4 else reported.hour
+                minute = int(clock[-2:])
+                if hour >= 24 or minute >= 60:
+                    events.append(dict(code=code, event=event, time=None))
+                    continue
+                stamp = reported.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                if stamp > reported:
+                    stamp -= HOUR if len(clock) == 2 else 24 * HOUR
+                if start < stamp.timestamp() <= end:
+                    events.append(dict(code=code, event=event, time=stamp.isoformat()))
+        if "".join(group[0] for group in groups) != token:
+            events.append(dict(code=groups[0][1], event=None, time=None))
+    return events
+
+
+def routine_metar(row):
+    raw = (row.get("rawOb") or "").split()
+    kind = row.get("metarType")
+    if raw and raw[0] in ("METAR", "SPECI"):
+        return raw[0] == "METAR"
+    return kind == "METAR" or (kind is None and bool(raw) and raw[0] == row["icaoId"])
+
+
 def observations(loc, hours, reports, qpes, unavailable=()):
     stations = [(distance(loc, row), row, *metar_thermal(row)) for row in reports]
     stations = [(d, row, thermal, flags) for d, row, thermal, flags in stations if d <= 40]
     previous_station = None
+    used_fallbacks = []
     for hour in hours:
         end = hour + HOUR
         qpe = qpes.get(end, {})
@@ -399,30 +462,59 @@ def observations(loc, hours, reports, qpes, unavailable=()):
         match = re.search(r"\bP(\d{4})\b", remarks)
         marker = qpe.get("product") if amount is not None else None
         trace = bool(match and match.group(1) == "0000")
+        start, stop = hour.timestamp(), mark
+        accumulation = None
+        unresolved_window = False
+        station_reports = [source for _, source, _, _ in stations if source["icaoId"] == station]
         if amount is None and match and not trace and chosen[0] <= 12 and mark - row["obsTime"] <= 1200:
-            amount = int(match.group(1)) * .254
-            marker = "METAR one-hour amount"
+            if routine_metar(row):
+                prior = max((source["obsTime"] for source in station_reports
+                             if source["obsTime"] < row["obsTime"] and routine_metar(source)), default=None)
+                stop = row["obsTime"]
+                unresolved_window = prior is None or not 40 * 60 <= stop - prior <= 80 * 60
+                start = prior if prior is not None else stop - 3600
+                reported = int(match.group(1)) * .254
+                accumulation = dict(start=datetime.fromtimestamp(prior, timezone.utc).isoformat() if prior is not None else None,
+                                    end=datetime.fromtimestamp(stop, timezone.utc).isoformat(), reported_mm=reported)
+                overlaps_mrms = any(start < boundary.timestamp() and stop > (boundary - HOUR).timestamp()
+                                    and data.get("points", {}).get(loc["code"]) is not None
+                                    for boundary, data in qpes.items())
+                if overlaps_mrms or any(start < last and stop > first for first, last in used_fallbacks):
+                    flags.append("METAR accumulation overlaps precipitation already represented; amount excluded")
+                else:
+                    amount = reported
+                    marker = "METAR one-hour amount"
+                    used_fallbacks.append((start, stop))
+                    if unresolved_window:
+                        flags.append("METAR accumulation start or duration unresolved")
+                    elif (start, stop) != (hour.timestamp(), mark):
+                        flags.append("Offset routine METAR accumulation used as an hourly proxy")
+            else:
+                flags.append("SPECI accumulation is partial; amount excluded")
         phase, fog = metar_phase(raw, amount)
         phase_evidence = []
         kinds, _, unsupported = metar_weather(raw)
-        if amount is not None and marker and station:
-            # The phase can transition anywhere inside (start, end], even if the
-            # earlier report is too old to serve as the end-of-hour thermal proxy.
-            window = sorted((source for _, source, _, _ in stations
-                             if source["icaoId"] == station and hour.timestamp() < source["obsTime"] <= mark),
+        if amount is not None and station:
+            window = sorted((source for source in station_reports if start < source["obsTime"] <= stop),
                             key=lambda source: source["obsTime"])
             for source in window:
                 source_raw = source.get("rawOb") or ""
                 known, source_fog, source_unknown = metar_weather(source_raw)
+                transitions = metar_transitions(source_raw, source["obsTime"], start, stop)
+                for event in transitions:
+                    timed_kinds, _, timed_unknown = metar_weather(event["code"])
+                    known.update(timed_kinds)
+                    source_unknown |= timed_unknown or event["time"] is None
                 unsupported |= source_unknown
+                fog |= source_fog
                 trace |= bool(re.search(r"\bP0000\b", source_raw.partition(" RMK ")[2]))
                 kinds.update(known)
                 phase_evidence.append(dict(time=datetime.fromtimestamp(source["obsTime"], timezone.utc).isoformat(),
-                                           phases=sorted(known), freezing_fog=source_fog,
+                                           phases=sorted(known), freezing_fog=source_fog, transitions=transitions,
                                            unresolved_phase=source_unknown, raw=source_raw))
-            if unsupported or len(kinds) > 1:
+            if unsupported or len(kinds) > 1 or unresolved_window or (trace and phase not in kinds):
                 phase = None
-                flags.append("Same-station METARs report competing or unsupported phases in the hourly accumulation window; "
+                flags.append("Same-station METAR evidence leaves the hourly accumulation "
                              "partition and transition time unresolved")
         if amount is None:
             flags.append("Antecedent precipitation unavailable")
@@ -441,7 +533,7 @@ def observations(loc, hours, reports, qpes, unavailable=()):
                    observation_usable=bool(complete), observation_switched=switched,
                    observation_status=("usable" if complete else "suspect_or_incomplete" if nearest else "missing"),
                    observation_raw=raw or None, station_distance_km=round(chosen[0], 1) if chosen else None,
-                   phase_evidence=phase_evidence, qpe_product=marker, qpe_url=qpe.get("url") if marker and marker.startswith("MultiSensor") else None)
+                   phase_evidence=phase_evidence, metar_accumulation=accumulation, qpe_product=marker, qpe_url=qpe.get("url") if marker and marker.startswith("MultiSensor") else None)
 
 
 def mrms_url(end, product, archive=False):

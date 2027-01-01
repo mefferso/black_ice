@@ -17,7 +17,7 @@ Phase 1 is owner-authorized. #14 implements forecast freshness selection and a s
 Precipitation-only including no positive vapor contribution via later refreeze; use SI internally, inches/Fahrenheit on UI, UTC computation, Central display; separate roads/bridges, unknown vs zero, no calibrated severity or traction claim; preserve legacy, checkpoint observation-only, mass/energy closure, full QPE provenance and as-issued archives. No shortcut around verified data sourcing or actual operational freshness. Phase 0 already merged; don't recreate it. No local RWIS coverage or skill claimed. The audit did not independently rerun NOAA live forcing/new replay. Read AGENTS.md, ROADMAP.md, method, decisions and validation protocol.
 
 ## Open and uncertain
-All P1–P5 tasks proposed in issues, not implemented. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
+Phase 1 has a combined draft candidate pending targeted independent re-review. Phases 2–5 are deferred. Future validation access and ability to calibrate locally uncertain; schedule reliability needs monitoring. GitHub is master record; optional Drive only if necessary for shareable datasets or private materials. Do not assume access/rights.
 
 Issue #16 preserves unresolved METAR phase evidence across the hourly accumulation window. Controlled observations cover both report orders for PL, UP and PWINO. Independent QA is pending.
 
@@ -30,10 +30,13 @@ Issue #19 adds stricter schema-2 publication validation, structured health event
 Issue #15 covers isolated thermal interpolation and censoring after an unresolved gap. Controlled warm, cold and mixed gap cases exercise the difference between complete forcing and censored results. Independent QA and representative coverage checks are pending.
 Phases 2–5 are deferred.
 
-## Combined candidate for Dom
+## Initial combined candidate at 3404688
 Review the phase-1-review branch and focused PRs #40–#45. The combined branch includes integration checks for earlier trace reports, zero-QPF completeness, preliminary-to-final MRMS replacement and archive failure.
 
 - Python 3.12 unittest discovery passed 46 tests. Node regression suite passed 16 tests, and app syntax validation passed.
 - Chromium smoke passed at 1440×900 and 390×844 using controlled data and simulated outages.
 - A checkpoint-free replay of the issued 2026-12-31 22:44:02 UTC forecast used the same 30 locations and already-processed forcing for baseline ed0b837 and the candidate. Both retained degraded readiness and 30 locations with thermal coverage. Scored surface-hours changed from 4,162 to 4,166 out of 4,320. This isolates the model and publication path, and neither verifies newly acquired source data nor validates physical skill.
 - Review watchdog trigger/backoff, coverage effects of long thermal gaps, trace and phase ambiguity, cache transitions, and archive safety. Live recovery and ongoing cadence remain release checks. No Phase 2 validation was undertaken.
+
+## Phase 1 remediation for Dom
+Use the head of [draft PR #46](https://github.com/mefferso/black_ice/pull/46). Dom failed the release gate at 3404688. Codex executed the source-verified Python counterexamples and reproduced the browser refresh and automatic-hour defects on that revision. See [Phase 1 QA remediation](phase-1-qa-remediation.md) for the fixes and test evidence. Independent re-review and live operational verification remain pending.

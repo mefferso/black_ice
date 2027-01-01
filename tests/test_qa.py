@@ -243,8 +243,10 @@ class AuditPublication(unittest.TestCase):
             antecedent = [dict(observation_usable=near_obs, observation_age_minutes=5,
                                observation_status="usable" if near_obs else "missing",
                                observation_epoch=NIGHT.timestamp() if near_obs else None,
-                               qpf_mm=0 if near_obs else None, phase="none" if near_obs else None)
-                          for _ in range(SPINUP)]
+                               qpf_mm=0 if near_obs else None, phase="none" if near_obs else None,
+                               flags=[], interval_start=(NIGHT + (i - SPINUP) * HOUR).isoformat(),
+                               interval_end=(NIGHT + (i - SPINUP + 1) * HOUR).isoformat())
+                          for i in range(SPINUP)]
             hours = []
             for lead in range(HORIZON):
                 when = NIGHT + lead * HOUR
@@ -257,12 +259,17 @@ class AuditPublication(unittest.TestCase):
                                         drivers=[], snow_status="below_indicator" if usable else "unknown",
                                         pavement_c=0 if usable else None, liquid_mm=0 if usable else None,
                                         ice_mm=0 if usable else None, snow_swe_mm=0 if usable else None,
-                                        uncertainty=[] if usable else ["antecedent_moisture"], budget=None)
+                                        uncertainty=[] if usable else ["antecedent_moisture"],
+                                        budget=dict.fromkeys(("initial_water_mm", "final_water_mm", "allocated_precip_mm",
+                                            "unresolved_precip_mm", "liquid_runoff_mm", "vapor_exchange_mm",
+                                            "mass_residual_mm", "initial_energy_j_m2", "final_energy_j_m2",
+                                            "external_energy_j_m2", "phase_energy_j_m2", "energy_residual_j_m2"), 0)
+                                        if usable else None)
                 hours.append(row)
             point = dict(**loc, ndfd_issued=NIGHT.isoformat(), hours=hours, antecedent=antecedent, episodes={"road": [], "bridge": []})
             point["completeness"] = completeness(point)
             points.append(point)
-        return dict(schema=SCHEMA, icing_scope="precipitation_only", generated_at=NIGHT.isoformat(), research_guidance=True,
+        return dict(schema=SCHEMA, icing_scope="precipitation_only", generated_at=NIGHT.isoformat(), stale_after_hours=3, research_guidance=True,
                     points=points, readiness=readiness(points))
 
     def test_08_zero_and_one_scored_are_explicit_abstentions(self):

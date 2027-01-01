@@ -76,3 +76,11 @@ The schema-2 validator rejects nonfinite and out-of-range forcing and surface va
 ### Thermal forcing gaps
 
 For issue #15, a single hour bracketed by complete hours in one forcing series uses linear interpolation for missing thermal variables, with provenance in the surface flags. Source values and precipitation inputs remain as received. Observations and forecast hours are processed separately. Across a longer or unbracketed gap the model retains historical reservoirs for conditional, mass-balanced computation and suppresses surface depths and icing classifications. Publication resumes after the existing warm-dry moisture reset and thermal spin-up criteria have both been met. This conservative rule can reduce scored coverage during prolonged cold. Conditional budget closure cannot establish whether historical ice persisted.
+
+### Phase 1 independent QA follow-up
+
+Routine METAR P groups are report-relative. The source records the previous routine report and report end and evaluates same-station bodies and timestamped precipitation remarks within the accumulation. A clean offset fallback is disclosed as an hourly proxy. Partial SPECI amounts and amounts overlapping represented MRMS or earlier fallback intervals are excluded from QPF. Eligible routine amounts with unidentifiable bounds or competing phase remain unresolved. MRMS retains its own UTC accumulation axis.
+
+Isolated thermal interpolation publishes effective terms and source brackets alongside raw forcing. The modeled state carries the latest interpolation lineage and reports conditional confidence while it persists. That lineage clears after the configured spin-up duration has elapsed following interpolation and the warm-dry reset condition is met. Observation checkpoints contain only observation-driven state. The new checkpoint revision requires explicit reservoirs, physically bounded temperatures and coherent counters before reuse.
+
+New publications carry initial and final energy terms for independent closure checks. The validator checks scored budgets, allows for rounded depth precision in the glaze index and recomputes episodes from hourly rows. Earlier schema-2 archive assets retain their original bytes.
