@@ -1,6 +1,7 @@
 import { validPublication } from './publication.mjs';
 import { formatTime, formatInterval, forecastStatus, defaultForecastHour, icingSignals, icingSignal, precipitationEvidence } from './time.mjs';
 import { toInches, formatInches } from './depth.mjs';
+import { summarizePeriod } from './period.mjs';
 
 const $ = id => document.getElementById(id);
 const show = (value, precision = 0) => Number.isFinite(value) ? value.toFixed(precision) : '—';
@@ -14,6 +15,10 @@ let manualHour = false;
 let refreshFailed = false;
 let selected = 0;
 let surface = 'bridge';
+let mapMode = 'hourly';
+let periodHours = 24;
+let periodStartIndex = 0;
+let forecastState = 'unavailable';
 
 function element(tag, text, parent) {
   const node = document.createElement(tag);
@@ -49,22 +54,91 @@ function fitMap() {
 }
 
 function setValidInterval(interval) {
+  if (mapMode === 'period') {
+    $('valid').textContent = forecastStatus(forecast, Date.now()) === 'expired'
+      ? 'Expired forecast · no future period guidance' : `Regional ${periodHours}-hour period summary`;
+    return;
+  }
   const historical = forecastStatus(forecast, Date.now()) === 'expired' ? 'Historical forecast · ' : '';
   $('valid').textContent = `${historical}${interval} · Surface estimates at interval end`;
+}
+
+function updateModeControls() {
+  const period = mapMode === 'period';
+  $('hour-controls').hidden = period;
+  $('period-length-label').hidden = !period;
+  $('period-range').hidden = !period;
+  $('forecast-heading').textContent = period ? 'Regional forecast-period map' : 'Hourly point forecasts';
+  $('summary-heading').textContent = period ? 'Regional period coverage' : 'Modeled mechanisms this hour';
+  $('map-mode').value = mapMode;
+  $('period-length').value = String(periodHours);
+}
+
+function updatePeriodRange() {
+  if (!forecast || mapMode !== 'period') return;
+  if (forecastStatus(forecast, Date.now()) === 'expired') {
+    $('period-range').textContent = 'Expired · historical period only · no future guidance. Switch to Hourly for historical samples.';
+    return;
+  }
+  const summary = periodFor(forecast.points[0]);
+  if (!summary.start || !summary.end) {
+    $('period-range').textContent = `Incomplete forecast horizon · cannot form the requested ${periodHours}-hour period.`;
+    return;
+  }
+  const range = formatInterval(summary.start, summary.end);
+  $('period-range').textContent = summary.complete
+    ? `Forecast period: ${range} · ${summary.expectedHours}/${summary.expectedHours} contiguous hourly intervals`
+    : `Forecast period: ${range} · ${summary.availableHours}/${summary.expectedHours} hourly rows available; period incomplete, not shortened`;
+}
+
+function drawLegend() {
+  const legend = $('legend');
+  legend.replaceChildren();
+  if (mapMode === 'period') {
+    for (const [symbol, label, color] of [
+      ['+', 'Positive modeled icing signal in period', '#81c5dd'],
+      ['0', 'No modeled signal in a fully known period', '#dce7ee'],
+      ['?', 'Unknown conditions or incomplete period', '#b6b0c8'],
+      ['S', 'Modeled snow · road hazard unassessed', '#f5efff'],
+      ['U', 'Snow status unknown', '#fff7d1'],
+      ['H', 'Expired · historical period only', '#e3e8eb'],
+    ]) {
+      const item = element('li', undefined, legend);
+      const marker = element('span', symbol, item);
+      marker.className = 'legend-marker';
+      marker.style.backgroundColor = color;
+      item.append(` · ${label}`);
+    }
+    return;
+  }
+  for (const {label, color, symbol} of Object.values(icingSignals)) {
+    const item = element('li', undefined, legend);
+    const dot = element('span', symbol, item);
+    dot.className = 'dot';
+    dot.style.backgroundColor = color;
+    item.append(` · ${label}`);
+  }
+  element('li', 'S · Modeled snow hazard unassessed', legend).className = 'snow-notice';
 }
 
 function updateClock() {
   if (!forecast) return;
   const now = Date.now();
-  if (!manualHour && forecastStatus(forecast, now) !== 'expired') {
-    const current = defaultForecastHour(forecast, now);
-    if (current !== hour) {
-      hour = current;
-      render();
-    }
+  const status = forecastStatus(forecast, now);
+  const statusChanged = status !== forecastState;
+  forecastState = status;
+  const current = status === 'expired' ? periodStartIndex : defaultForecastHour(forecast, now);
+  const periodMoved = status !== 'expired' && current !== periodStartIndex;
+  let changed = false;
+  if (status !== 'expired' && !manualHour && current !== hour) {
+    hour = current;
+    changed = true;
   }
+  if (status !== 'expired') periodStartIndex = current;
+  if (changed || (mapMode === 'period' && (periodMoved || statusChanged))) render();
   const row = forecast.points[selected].hours[hour];
   setValidInterval(formatInterval(row.interval_start, row.state_time));
+  updatePeriodRange();
   setFreshness();
 }
 
@@ -78,19 +152,74 @@ function setFreshness() {
   $('notice').title = forecast.readiness.reasons.join(' · ');
 }
 
+function periodFor(point) {
+  if (forecastStatus(forecast, Date.now()) === 'expired') {
+    return {classification: 'expired', complete: false, anyPositive: false, unknownHours: 0,
+      positiveHours: 0, expectedHours: periodHours, availableHours: 0, episodes: [],
+      minPavementC: null, temperatureHours: 0, snowUnassessedHours: 0, snowUnknownHours: 0};
+  }
+  return summarizePeriod(point, surface, periodHours, periodStartIndex);
+}
+
+function periodMarker(point, summary, selectedPoint) {
+  const firstPositive = point.hours.slice(summary.startIndex, summary.startIndex + summary.periodHours)
+    .find(row => row[surface].index > 0);
+  const node = element('span', summary.classification === 'expired' ? 'H' : summary.anyPositive ? '+' :
+    summary.classification === 'none' ? '0' : '?');
+  node.className = `marker period-marker ${selectedPoint ? 'selected' : ''}`;
+  node.style.backgroundColor = summary.classification === 'expired' ? '#e3e8eb' : summary.anyPositive
+    ? '#81c5dd' : summary.classification === 'none' ? '#dce7ee' : '#b6b0c8';
+  node.style.height = node.style.width = '25px';
+  if (summary.anyPositive && (summary.unknownHours || summary.classification === 'incomplete-period')) {
+    element('span', '?', node).className = 'period-unknown-badge';
+  }
+  if (summary.snowUnassessedHours) element('span', 'S', node).className = 'snow-badge';
+  if (summary.snowUnknownHours) element('span', 'U', node).className = 'period-snow-unknown-badge';
+  const status = summary.classification === 'expired' ? 'Expired forecast · no future period guidance' :
+    summary.anyPositive ? `Positive modeled icing signal in period · ${summary.positiveHours} positive hours` :
+      summary.classification === 'none' ? 'No modeled icing signal in fully known period' :
+        `Unknown or incomplete period · ${summary.unknownHours} unknown hours`;
+  const range = summary.start && summary.end ? ` · ${formatInterval(summary.start, summary.end)}` : '';
+  const coverage = summary.unknownHours ? ` · ${summary.unknownHours} hours unknown or unavailable` : '';
+  const minimum = Number.isFinite(summary.minPavementC)
+    ? ` · Minimum estimated surface ${show(fahrenheit(summary.minPavementC), 1)} °F` : '';
+  const snow = summary.snowUnassessedHours ? ` · Snow hazard unassessed in ${summary.snowUnassessedHours} hours` : '';
+  const snowUnknown = summary.snowUnknownHours ? ` · Snow status unknown in ${summary.snowUnknownHours} hours` : '';
+  const mechanism = firstPositive ? ` · First signal: ${icingSignal(firstPositive[surface]).label}` : '';
+  const firstEpisode = summary.episodes[0];
+  const onset = !firstEpisode ? '' : firstEpisode.onsetStatus === 'bracketed'
+    ? ` · Earliest onset bracket ${formatInterval(firstEpisode.onsetAfter, firstEpisode.onsetBy)}`
+    : firstEpisode.onsetStatus === 'after_gap'
+      ? ' · Earliest onset censored by an unknown-data gap'
+      : Date.parse(firstEpisode.onsetBy) < Date.parse(summary.start)
+        ? ' · Signal already present at period start' : ' · Onset left-censored at first forecast sample';
+  const ending = !firstEpisode ? '' : firstEpisode.endingStatus === 'bracketed'
+    ? ` · Modeled return to zero by ${formatTime(firstEpisode.endingBy)}`
+    : firstEpisode.endingStatus === 'gap' || firstEpisode.endingStatus === 'gap_after_period'
+      ? ' · Ending censored by unknown data' : firstEpisode.endingStatus === 'horizon'
+        ? ' · Ending right-censored at forecast horizon' : ` · ${firstEpisode.positiveHours} positive hours; ${firstEpisode.endingStatus.replaceAll('_', ' ')}`;
+  const episodeCount = summary.episodes.length > 1 ? ` · ${summary.episodes.length} modeled episodes` : '';
+  return {node, title: `${point.name} · ${status}${range}${coverage}${minimum}${snow}${snowUnknown}${mechanism}${onset}${ending}${episodeCount}`};
+}
+
 function drawMarkers() {
   if (!markerLayer) return;
   markerLayer.clearLayers();
   forecast.points.forEach((point, index) => {
-    const risk = point.hours[hour][surface];
-    const signal = icingSignal(risk);
-    const node = element('span', signal.symbol);
-    node.className = `marker ${index === selected ? 'selected' : ''}`;
-    node.style.backgroundColor = signal.color;
-    node.style.height = node.style.width = '25px';
-    const snow = risk.snow_status === 'unassessed';
-    if (snow) element('span', 'S', node).className = 'snow-badge';
-    const title = `${point.name} · ${signal.label}${risk.confidence === 'Low' ? ' · Low confidence' : ''}${snow ? ' · Snow hazard unassessed' : ''}`;
+    let node, title;
+    if (mapMode === 'period') {
+      ({node, title} = periodMarker(point, periodFor(point), index === selected));
+    } else {
+      const risk = point.hours[hour][surface];
+      const signal = icingSignal(risk);
+      node = element('span', signal.symbol);
+      node.className = `marker ${index === selected ? 'selected' : ''}`;
+      node.style.backgroundColor = signal.color;
+      node.style.height = node.style.width = '25px';
+      const snow = risk.snow_status === 'unassessed';
+      if (snow) element('span', 'S', node).className = 'snow-badge';
+      title = `${point.name} · ${signal.label}${risk.confidence === 'Low' ? ' · Low confidence' : ''}${snow ? ' · Snow hazard unassessed' : ''}`;
+    }
     L.marker([point.lat, point.lon], {
       icon: L.divIcon({html: node, className: '', iconSize: [25, 25], iconAnchor: [12, 12]}),
       title, alt: title, zIndexOffset: index === selected ? 1000 : 0,
@@ -98,7 +227,7 @@ function drawMarkers() {
   });
 }
 
-function drawDetails(point, row) {
+function drawHourlyDetails(point, row) {
   const parent = $('hour-detail');
   parent.replaceChildren();
   const risk = row[surface];
@@ -178,7 +307,139 @@ function drawDetails(point, row) {
   }
 }
 
+function periodStatusText(summary) {
+  if (summary.classification === 'expired') return 'Expired forecast · historical period only · no future period guidance';
+  if (summary.classification === 'incomplete-period') {
+    return `Incomplete ${summary.expectedHours}-hour forecast period · ${summary.availableHours} hourly rows available`;
+  }
+  if (summary.classification === 'positive-incomplete') {
+    return `Positive modeled icing signal present · ${summary.unknownHours} of ${summary.expectedHours} hours unknown or incomplete`;
+  }
+  if (summary.classification === 'positive') return 'Positive modeled icing signal within selected period';
+  if (summary.classification === 'unknown') {
+    return `Unknown conditions · no positive signal resolved · ${summary.unknownHours} of ${summary.expectedHours} hours unknown`;
+  }
+  return 'No modeled icing signal in this fully known period · not an all-clear';
+}
+
+function drawPeriodDetails(point) {
+  const summary = periodFor(point);
+  const parent = $('hour-detail');
+  parent.replaceChildren();
+  const heading = element('h3', periodStatusText(summary), parent);
+  heading.className = `period-status ${summary.anyPositive ? 'period-positive' : ''}`;
+  if (summary.classification === 'expired') {
+    element('p', 'The issued forecast horizon has ended. Switch to Hourly to inspect historical samples; these intervals are not shown as future guidance.', parent);
+    $('episodes').replaceChildren();
+    return;
+  }
+  if (summary.start && summary.end) {
+    element('p', `Requested period: ${formatInterval(summary.start, summary.end)}`, parent).className = 'muted';
+  }
+  if (summary.classification === 'incomplete-period') {
+    const reason = !summary.contiguous && summary.availableHours === summary.expectedHours
+      ? 'Published rows are not a contiguous hourly period.'
+      : `Only ${summary.availableHours} of ${summary.expectedHours} hourly rows are available. The requested period is not shortened.`;
+    element('p', reason, parent).className = 'period-warning';
+    if (summary.availableEnd) element('p', `Available rows end at ${formatTime(summary.availableEnd)}.`, parent).className = 'muted';
+  } else if (summary.unknownHours) {
+    element('p', `${summary.unknownHours} of ${summary.expectedHours} hours have unknown modeled conditions; known positive signals are still shown.`, parent)
+      .className = 'period-warning';
+  } else {
+    element('p', `${summary.knownHours} of ${summary.expectedHours} hourly ice-index samples are known.`, parent).className = 'muted';
+  }
+  const minimum = Number.isFinite(summary.minPavementC)
+    ? `${show(fahrenheit(summary.minPavementC), 1)} °F from ${summary.temperatureHours}/${summary.expectedHours} available surface-temperature hours`
+    : 'Unavailable';
+  const values = element('dl', undefined, parent);
+  values.className = 'key-value';
+  element('dt', 'Minimum estimated surface temperature', values);
+  element('dd', minimum, values);
+  if (summary.snowUnassessedHours) {
+    element('p', `Modeled snow present in ${summary.snowUnassessedHours} hours · snow and compacted-snow hazards remain unassessed.`, parent)
+      .className = 'snow-notice';
+  }
+  if (summary.snowUnknownHours) {
+    element('p', `Snow status unknown in ${summary.snowUnknownHours} available hours.`, parent).className = 'period-warning';
+  }
+
+  const episodes = $('episodes');
+  episodes.replaceChildren();
+  element('h3', 'Modeled signal timing and persistence', episodes);
+  if (!summary.episodes.length) {
+    element('p', summary.unknownHours
+      ? 'No positive modeled signal was resolved in known samples; unknown hours may conceal an episode.'
+      : 'No positive modeled icing signal occurs in this period. This is not a statement that pavement is dry or safe.', episodes);
+    return;
+  }
+  summary.episodes.forEach((episode, index) => {
+    const group = element('div', undefined, episodes);
+    group.className = 'episode';
+    element('h4', `Episode ${index + 1}`, group);
+    let onset;
+    if (Date.parse(episode.onsetBy) < Date.parse(summary.start)) {
+      onset = `Signal already present at period start · earlier onset ${episode.onsetStatus === 'bracketed'
+        ? 'bracketed within ' + formatInterval(episode.onsetAfter, episode.onsetBy)
+        : 'censored (' + (episode.onsetStatus === 'after_gap' ? 'preceding data gap' : 'forecast began with a positive sample') + ')'}`;
+    } else if (episode.onsetStatus === 'bracketed') {
+      onset = `Possible onset within ${formatInterval(episode.onsetAfter, episode.onsetBy)}`;
+    } else if (episode.onsetStatus === 'after_gap') {
+      onset = `Onset censored across an unknown-data gap · first positive sample ${formatTime(episode.onsetBy)}`;
+    } else {
+      onset = `Onset left-censored · positive at the first forecast sample ${formatTime(episode.onsetBy)}`;
+    }
+    element('p', onset, group);
+    element('p', `Positive modeled samples ${formatInterval(episode.firstVisible, episode.lastVisible)} · ${episode.positiveHours} hourly samples in this period`, group);
+    const signals = point.hours.slice(summary.startIndex, summary.startIndex + periodHours)
+      .filter(row => Date.parse(row.state_time) >= Date.parse(episode.firstVisible) &&
+        Date.parse(row.state_time) <= Date.parse(episode.lastVisible) && row[surface].index > 0)
+      .map(row => icingSignal(row[surface]).label);
+    const mechanisms = [...new Set(signals)];
+    if (mechanisms.length) element('p', `Modeled mechanism: ${mechanisms.join(' · ')}`, group);
+    const endingText = {
+      bracketed: `Modeled return to zero within ${formatInterval(episode.lastVisible, episode.endingBy)}`,
+      gap: `Ending censored by an unknown-data gap after ${formatTime(episode.lastVisible)}`,
+      after_period: `Positive through period end · modeled return to zero after the selected period at ${formatTime(episode.endingBy)}`,
+      gap_after_period: 'Positive through period end · later ending censored by an unknown-data gap',
+      continues_after_period: 'Positive signal continues beyond this period · later ending is outside this summary',
+      horizon: 'Positive signal reaches the end of the forecast horizon · ending right-censored',
+      incomplete_tail: 'Positive at the last available row · incomplete period tail leaves ending unknown',
+    }[episode.endingStatus];
+    element('p', endingText, group);
+  });
+}
+
+function drawDetails(point, row) {
+  if (mapMode === 'period') drawPeriodDetails(point);
+  else drawHourlyDetails(point, row);
+}
+
 function drawSummary() {
+  if (mapMode === 'period') {
+    const summaries = forecast.points.map(point => periodFor(point));
+    const positives = summaries.filter(summary => summary.anyPositive);
+    const positiveIncomplete = positives.filter(summary => summary.unknownHours || !summary.complete).length;
+    const none = summaries.filter(summary => summary.classification === 'none').length;
+    const unknown = summaries.filter(summary => summary.classification === 'unknown').length;
+    const incomplete = summaries.filter(summary => summary.classification === 'incomplete-period').length;
+    const snow = summaries.filter(summary => summary.snowUnassessedHours).length;
+    const snowUnknown = summaries.filter(summary => summary.snowUnknownHours).length;
+    if (summaries.some(summary => summary.classification === 'expired')) {
+      $('summary').textContent = 'Expired forecast · historical period only · no future regional guidance';
+    } else {
+      $('summary').textContent = `${positives.length} with positive modeled signal${positiveIncomplete ? ` (${positiveIncomplete} also incomplete)` : ''} · ${none} with no modeled signal in complete periods · ${unknown} unknown conditions · ${incomplete} incomplete period data · ${snow} with snow hazards unassessed · ${snowUnknown} with unknown snow status`;
+    }
+    $('elevated').replaceChildren();
+    summaries.forEach((summary, i) => {
+      if (!summary.anyPositive && summary.classification !== 'unknown' && summary.classification !== 'incomplete-period') return;
+      const item = element('li', undefined, $('elevated'));
+      const label = summary.anyPositive ? 'Positive modeled signal' :
+        summary.classification === 'incomplete-period' ? 'Incomplete period' : 'Unknown conditions';
+      element('button', `${forecast.points[i].name} · ${label}${summary.snowUnassessedHours ? ' · Snow unassessed' : ''}`, item)
+        .onclick = () => choosePoint(i);
+    });
+    return;
+  }
   const points = forecast.points.map((point, i) => ({point, i, risk: point.hours[hour][surface]}));
   const signals = points.filter(({risk}) => risk.index > 0);
   const count = key => signals.filter(({risk}) => icingSignal(risk) === icingSignals[key]).length;
@@ -278,10 +539,12 @@ function drawTable(rows) {
 
 function render() {
   if (!forecast) return;
+  updateModeControls();
   const point = forecast.points[selected];
   const row = point.hours[hour];
   const interval = formatInterval(row.interval_start, row.state_time);
   setValidInterval(interval);
+  updatePeriodRange();
   $('hour').value = hour;
   $('hour').setAttribute('aria-valuetext', interval);
   $('lead').textContent = `+${hour + 1} h`;
@@ -289,6 +552,7 @@ function render() {
   drawMarkers();
   drawDetails(point, row);
   drawSummary();
+  drawLegend();
   drawPlots(point.hours);
 }
 
@@ -315,6 +579,12 @@ function step(change) {
 }
 
 $('hour').oninput = () => { stop(); manualHour = true; hour = Number($('hour').value); render(); };
+$('map-mode').onchange = event => {
+  mapMode = event.target.value;
+  if (mapMode === 'period' && timer) stop();
+  render();
+};
+$('period-length').onchange = event => { periodHours = Number(event.target.value); render(); };
 $('previous').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('fit').onclick = fitMap;
@@ -338,15 +608,7 @@ document.addEventListener('keydown', event => {
 window.addEventListener('resize', () => forecast && drawPlots(forecast.points[selected].hours));
 
 setupMap();
-for (const {label, color, symbol} of Object.values(icingSignals)) {
-  const item = element('li', undefined, $('legend'));
-  const dot = element('span', undefined, item);
-  dot.className = 'dot';
-  dot.style.backgroundColor = color;
-  item.append(`${symbol} · ${label}`);
-}
-
-element('li', 'S · Modeled snow hazard unassessed', $('legend')).className = 'snow-notice';
+drawLegend();
 async function refresh() {
   try {
     const response = await fetch('./forecast.json', {cache: 'no-cache'});
@@ -360,14 +622,17 @@ async function refresh() {
     }
     const chosenTime = manualHour && forecast && Date.parse(forecast.points[selected].hours[hour].state_time);
     forecast = candidate;
+    forecastState = forecastStatus(candidate, Date.now());
     if (chosenTime) {
       const offset = (chosenTime - Date.parse(forecast.points[0].hours[0].state_time)) / 3600000;
       hour = Math.max(0, Math.min(71, offset));
     } else {
       hour = defaultForecastHour(candidate, Date.now());
     }
+    periodStartIndex = forecastStatus(candidate, Date.now()) === 'expired'
+      ? periodStartIndex : defaultForecastHour(candidate, Date.now());
     $('table').hidden = false;
-    for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point']) $(name).disabled = false;
+    for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point', 'map-mode', 'period-length']) $(name).disabled = false;
     $('point').replaceChildren();
     forecast.points.forEach((point, i) => {
       const option = element('option', point.name, $('point'));
