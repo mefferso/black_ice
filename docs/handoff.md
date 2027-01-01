@@ -40,3 +40,7 @@ Review the phase-1-review branch and focused PRs #40–#45. The combined branch 
 
 ## Phase 1 remediation for Dom
 Use the head of [draft PR #46](https://github.com/mefferso/black_ice/pull/46). Dom failed the release gate at 3404688. Codex executed the source-verified Python counterexamples and reproduced the browser refresh and automatic-hour defects on that revision. See [Phase 1 QA remediation](phase-1-qa-remediation.md) for the fixes and test evidence. Independent re-review and live operational verification remain pending.
+
+### Round 2 targeted re-review
+
+Dom verified all six original fixes at d17fdb5. He identified further acceptance failures in #49, #47 and #50. Their reproductions, targeted corrections and comparable archived-cycle results are in [the remediation record](phase-1-qa-remediation.md#second-remediation-after-independent-review-at-d17fdb5). Review the head of draft PR #46. The experimental release gate remains open until Dom’s targeted verdict and owner authorization.

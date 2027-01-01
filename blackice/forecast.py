@@ -119,6 +119,9 @@ def readiness(points, unavailable_metar_stations=()):
 
 
 STATE_FIELDS = {field.name for field in fields(State)}
+# A pavement point cannot store 100 metres of water equivalent. This corruption
+# ceiling is deliberately far above plausible snow/ice and is not a model limit.
+MAX_CHECKPOINT_WATER_MM = 100_000
 
 
 def valid_interpolation(metadata, when, source):
@@ -145,15 +148,20 @@ def valid_checkpoint(saved, state_time):
                 return False
         except (TypeError, ValueError, KeyError, OverflowError):
             return False
+    water = [saved[key] for key in ("liquid", "snow", "refreezing", "active")]
     return (
         all(type(saved[key]) in (int, float) and -100 <= saved[key] <= 100
             for key in ("pavement", "substrate"))
-        and all(type(saved[key]) in (int, float) and isfinite(saved[key]) and saved[key] >= 0
-                for key in ("liquid", "snow", "refreezing", "active"))
+        # Compare before adding; converting a corrupt JSON integer to float can overflow.
+        and all(type(amount) in (int, float) and 0 <= amount <= MAX_CHECKPOINT_WATER_MM for amount in water)
+        and sum(water) <= MAX_CHECKPOINT_WATER_MM
         and all(type(saved[key]) is int and saved[key] >= 0 for key in ("thermal_hours", "warm_dry_hours"))
         and saved["warm_dry_hours"] <= saved["thermal_hours"]
         and all(type(saved[key]) is bool for key in ("moisture_uncertain", "thermal_gap"))
-        and not (saved["warm_dry_hours"] >= 8 and saved["moisture_uncertain"])
+        and not (saved["warm_dry_hours"] > 0 and (saved["pavement"] <= 5 or sum(water) >= 0.001))
+        and not (saved["warm_dry_hours"] >= 8 and (saved["moisture_uncertain"] or (
+            saved["thermal_gap"] and saved["thermal_hours"] >= SETTINGS.initial_thermal_hours
+        )))
     )
 
 
@@ -240,9 +248,15 @@ def build(now, runtime):
     checkpoints = {}
     for loc, (url, properties) in zip(LOCATIONS, grid):
         issued, future = ndfd_hours(properties, hours, now)
-        actual = list(observations(loc, history, reports, qpes, missing_metar))
+        saved = previous.get(loc["code"], {})
+        snapshot = saved.get(history[0].isoformat()) if isinstance(saved, dict) else None
+        resumes = isinstance(snapshot, dict) and any(
+            valid_checkpoint(snapshot.get(surface), history[0]) for surface in SURFACES
+        )
+        actual = list(observations(loc, history, reports, qpes, missing_metar,
+                                   as_of=now, checkpoint_at_start=resumes))
         point, checkpoints[loc["code"]] = point_forecast(
-            loc, history, hours, actual, future, previous.get(loc["code"], {}), url, issued)
+            loc, history, hours, actual, future, saved, url, issued)
         point["completeness"] = completeness(point)
         points.append(point)
     return dict(schema=SCHEMA, model_version=MODEL_VERSION, configuration=SIGNATURE, icing_scope=ICING_SCOPE,

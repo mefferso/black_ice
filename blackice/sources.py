@@ -252,6 +252,20 @@ def metar_url(stations):
     return f"{METAR_ENDPOINT}?ids={','.join(stations)}&format=json&hours=24"
 
 
+def metar_available(row, as_of):
+    if row["obsTime"] > as_of.timestamp():
+        return False
+    receipt = row.get("receiptTime")
+    if receipt is None:
+        return True
+    try:
+        received = datetime.fromisoformat(receipt)
+        # AWC receipt timestamps without an offset are UTC.
+        return (received if received.tzinfo else received.replace(tzinfo=timezone.utc)) <= as_of
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def metar_reports(now):
     """Four initial requests, with bounded station bisection if a response hits the cap."""
     records = []
@@ -278,7 +292,8 @@ def metar_reports(now):
         records.extend(row for row in rows if isinstance(row, dict) and row.get("icaoId") in stations
                        and bounded(row.get("lat"), 27, 34) is not None
                        and bounded(row.get("lon"), -95, -86) is not None
-                       and bounded(row.get("obsTime"), (now - 25 * HOUR).timestamp(), now.timestamp()))
+                       and bounded(row.get("obsTime"), (now - 25 * HOUR).timestamp(), now.timestamp()) is not None
+                       and metar_available(row, now))
 
     stations = METAR_STATIONS.split(",")
     for start in range(0, len(stations), METAR_BATCH_SIZE):
@@ -425,8 +440,15 @@ def routine_metar(row):
     return kind == "METAR" or (kind is None and bool(raw) and raw[0] == row["icaoId"])
 
 
-def observations(loc, hours, reports, qpes, unavailable=()):
-    stations = [(distance(loc, row), row, *metar_thermal(row)) for row in reports]
+def observations(loc, hours, reports, qpes, unavailable=(), *, as_of=None, checkpoint_at_start=False):
+    hours = tuple(hours)
+    if not hours:
+        return
+    as_of = as_of if as_of is not None else max(hours) + HOUR
+    replay_start = min(hours).timestamp()
+    qpes = {end: qpe for end, qpe in qpes.items() if end <= as_of}
+    stations = [(distance(loc, row), row, *metar_thermal(row))
+                for row in reports if metar_available(row, as_of)]
     stations = [(d, row, thermal, flags) for d, row, thermal, flags in stations if d <= 40]
     previous_station = None
     used_fallbacks = []
@@ -479,7 +501,9 @@ def observations(loc, hours, reports, qpes, unavailable=()):
                 overlaps_mrms = any(start < boundary.timestamp() and stop > (boundary - HOUR).timestamp()
                                     and data.get("points", {}).get(loc["code"]) is not None
                                     for boundary, data in qpes.items())
-                if overlaps_mrms or any(start < last and stop > first for first, last in used_fallbacks):
+                if checkpoint_at_start and (prior is None or start < replay_start):
+                    flags.append("METAR accumulation crosses saved-state replay boundary; amount excluded")
+                elif overlaps_mrms or any(start < last and stop > first for first, last in used_fallbacks):
                     flags.append("METAR accumulation overlaps precipitation already represented; amount excluded")
                 else:
                     amount = reported
@@ -495,22 +519,30 @@ def observations(loc, hours, reports, qpes, unavailable=()):
         phase_evidence = []
         kinds, _, unsupported = metar_weather(raw)
         if amount is not None and station:
-            window = sorted((source for source in station_reports if start < source["obsTime"] <= stop),
-                            key=lambda source: source["obsTime"])
-            for source in window:
+            for source in sorted(station_reports, key=lambda source: source["obsTime"]):
+                epoch = source["obsTime"]
+                if epoch <= start:
+                    continue
                 source_raw = source.get("rawOb") or ""
-                known, source_fog, source_unknown = metar_weather(source_raw)
-                transitions = metar_transitions(source_raw, source["obsTime"], start, stop)
+                in_window = epoch <= stop
+                known, source_fog, source_unknown = metar_weather(source_raw) if in_window else (set(), False, False)
+                events = metar_transitions(source_raw, epoch, start, stop)
+                # Later reports can timestamp an earlier transition, but their present weather,
+                # untimed remarks and trace groups describe a different reporting window.
+                transitions = events if in_window else [event for event in events if event["time"] is not None]
+                if not in_window and not transitions:
+                    continue
                 for event in transitions:
                     timed_kinds, _, timed_unknown = metar_weather(event["code"])
                     known.update(timed_kinds)
                     source_unknown |= timed_unknown or event["time"] is None
                 unsupported |= source_unknown
                 fog |= source_fog
-                trace |= bool(re.search(r"\bP0000\b", source_raw.partition(" RMK ")[2]))
+                trace |= in_window and bool(re.search(r"\bP0000\b", source_raw.partition(" RMK ")[2]))
                 kinds.update(known)
                 phase_evidence.append(dict(time=datetime.fromtimestamp(source["obsTime"], timezone.utc).isoformat(),
                                            phases=sorted(known), freezing_fog=source_fog, transitions=transitions,
+                                           timing_only=not in_window,
                                            unresolved_phase=source_unknown, raw=source_raw))
             if unsupported or len(kinds) > 1 or unresolved_window or (trace and phase not in kinds):
                 phase = None
@@ -525,7 +557,7 @@ def observations(loc, hours, reports, qpes, unavailable=()):
         if amount == 0 and (trace or kinds or unsupported):
             amount = None
             flags.append("METAR precipitation or trace with zero MRMS amount")
-            if trace and phase == "none":
+            if phase == "none":
                 phase = None
         yield dict(zip(THERMAL_FIELDS, thermal), qpf_mm=amount, phase=phase, freezing_fog=fog, flags=flags,
                    observation_station=station, observation_epoch=row.get("obsTime"),

@@ -11,7 +11,7 @@
 ## Phases and work items
 
 ### Phase 1 — Operational and scientific integrity · [tracker #34](https://github.com/mefferso/black_ice/issues/34)
-**Independent re-review pending.** Dom failed release readiness at 3404688. The combined candidate in draft PR #46 addresses high-priority #49, #50 and #52 and medium-priority #47, #48 and #51. All six issues remain open pending Dom’s targeted verdict.
+**Independent re-review pending.** Dom failed release readiness at 3404688. The combined candidate in draft PR #46 addresses high-priority #49, #50 and #52 and medium-priority #47, #48 and #51. Dom verified the original six fixes at d17fdb5 and found three remaining acceptance cases in #49, #47 and #50. The second remediation is in draft PR #46 for targeted independent verification.
 
 | ID | Issue | Work item |
 | --- | --- | --- |
