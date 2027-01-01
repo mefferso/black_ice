@@ -415,6 +415,7 @@ def observations(loc, hours, reports, qpes, unavailable=()):
                 source_raw = source.get("rawOb") or ""
                 known, source_fog, source_unknown = metar_weather(source_raw)
                 unsupported |= source_unknown
+                trace |= bool(re.search(r"\bP0000\b", source_raw.partition(" RMK ")[2]))
                 kinds.update(known)
                 phase_evidence.append(dict(time=datetime.fromtimestamp(source["obsTime"], timezone.utc).isoformat(),
                                            phases=sorted(known), freezing_fog=source_fog,

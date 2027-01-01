@@ -36,3 +36,21 @@ class QpeCache(TestCase):
             self.assertEqual(fetch.call_count, 4)
             fetch.side_effect = OSError("outage")
             self.assertEqual(qpe_hours([end], points, root, end + 3 * HOUR)[end], {})
+
+    def test_preliminary_replaced_by_final_and_final_reused(self):
+        points = LOCATIONS[:1]
+        end = NIGHT
+        first = "MultiSensor_QPE_01H_Pass1"
+        second = "MultiSensor_QPE_01H_Pass2"
+
+        def result(product, weight):
+            return dict(product=product, url=mrms_url(end, product), points={points[0]["code"]: weight})
+
+        with TemporaryDirectory() as directory, patch("blackice.sources.mrms_points", side_effect=[
+            OSError("final not yet available"), result(first, 1), result(second, 2),
+        ]) as fetch:
+            root = Path(directory)
+            self.assertEqual(qpe_hours([end], points, root, end)[end]["product"], first)
+            self.assertEqual(qpe_hours([end], points, root, end)[end]["product"], second)
+            self.assertEqual(qpe_hours([end], points, root, end)[end]["points"][points[0]["code"]], 2)
+            self.assertEqual(fetch.call_count, 3)

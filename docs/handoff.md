@@ -29,3 +29,11 @@ Issue #19 adds stricter schema-2 publication validation, structured health event
 ## Phase 1 thermal work
 Issue #15 covers isolated thermal interpolation and censoring after an unresolved gap. Controlled warm, cold and mixed gap cases exercise the difference between complete forcing and censored results. Independent QA and representative coverage checks are pending.
 Phases 2–5 are deferred.
+
+## Combined candidate for Dom
+Review the phase-1-review branch and focused PRs #40–#45. The combined branch includes integration checks for earlier trace reports, zero-QPF completeness, preliminary-to-final MRMS replacement and archive failure.
+
+- Python 3.12 unittest discovery passed 46 tests. Node regression suite passed 16 tests, and app syntax validation passed.
+- Chromium smoke passed at 1440×900 and 390×844 using controlled data and simulated outages.
+- A checkpoint-free replay of the issued 2026-12-31 22:44:02 UTC forecast used the same 30 locations and already-processed forcing for baseline ed0b837 and the candidate. Both retained degraded readiness and 30 locations with thermal coverage. Scored surface-hours changed from 4,162 to 4,166 out of 4,320. This isolates the model and publication path, and neither verifies newly acquired source data nor validates physical skill.
+- Review watchdog trigger/backoff, coverage effects of long thermal gaps, trace and phase ambiguity, cache transitions, and archive safety. Live recovery and ongoing cadence remain release checks. No Phase 2 validation was undertaken.

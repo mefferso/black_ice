@@ -18,3 +18,5 @@ Living record. Amend with date, rationale, code/PR, evidence and owner approval 
 | D12 | Prioritize reliability, validated surface temperature, and onset/dissipation skill ahead of more physics or visual complexity. | Retrospective recommendation. |
 
 Open research decisions (not approved production changes): watchdog implementation/provider, gap-duration thresholds, zero-QPF evidence rules, temporal allocation method, radiation model selection, initialization length, new surface classes, new forecast points, and any calibrated risk/ensemble output.
+
+- Phase 1 review candidate keeps schema 2 and stamps checkpoint compatibility with geometry and source preprocessing. Recovery after unresolved thermal gaps is censored until the existing thermal spin-up and warm-dry reset requirements are both met. This is an evidence policy pending independent QA. The watchdog uses the existing GitHub platform, with independent scheduler tradeoffs documented in [publication-watchdog.md](publication-watchdog.md).

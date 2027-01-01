@@ -74,7 +74,7 @@ def completeness(point):
         hours = point["hours"][offset:offset + 24]
         forecast.append(dict(start_lead_h=offset, hours=len(hours),
                              thermal=sum(all(row[key] is not None for key in THERMAL_FIELDS) for row in hours),
-                             precipitation=sum(row["qpf_mm"] is not None and row["phase"] is not None for row in hours),
+                             precipitation=sum(row["qpf_mm"] == 0 or (row["qpf_mm"] is not None and row["phase"] is not None) for row in hours),
                              **{surface: sum(row[surface]["index"] is not None for row in hours)
                                 for surface in SURFACES}))
     uncertainty = {}
@@ -84,7 +84,7 @@ def completeness(point):
                 uncertainty[reason] = uncertainty.get(reason, 0) + 1
     return dict(forecast=forecast, antecedent=dict(hours=len(antecedent), thermal=len(usable), consecutive_thermal=consecutive,
                 suspect_or_incomplete=sum(row["observation_status"] == "suspect_or_incomplete" for row in antecedent),
-                precipitation=sum(row["qpf_mm"] is not None and row["phase"] is not None for row in antecedent),
+                precipitation=sum(row["qpf_mm"] == 0 or (row["qpf_mm"] is not None and row["phase"] is not None) for row in antecedent),
                 freshest_usable=datetime.fromtimestamp(max(row["observation_epoch"] for row in usable),
                                                        timezone.utc).isoformat() if usable else None),
                 uncertainty_surface_hours=uncertainty)

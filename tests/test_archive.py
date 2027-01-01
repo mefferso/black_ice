@@ -33,3 +33,17 @@ class ForecastArchive(unittest.TestCase):
                 self.assertEqual(manifest["readiness"], "degraded")
                 self.assertEqual(manifest["git_revision"], "example-commit")
                 self.assertEqual(manifest["last_state_time"], "2025-02-01T01:00:00+00:00")
+
+    def test_invalid_forecast_does_not_replace_existing_archive(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "forecast.json"
+            source.write_text("{")
+            issued = root / "issued"
+            issued.mkdir()
+            existing = issued / "previous.tar.gz"
+            existing.write_bytes(b"previous bytes")
+            with self.assertRaises(ValueError):
+                package(source, issued, "example-commit", "123", "2025-02-01T00:24:06Z")
+            self.assertEqual(list(issued.iterdir()), [existing])
+            self.assertEqual(existing.read_bytes(), b"previous bytes")
