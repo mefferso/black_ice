@@ -100,7 +100,9 @@ def main():
                     });
                 }""")
                 expect(page.locator("#hour-detail")).to_contain_text("precipitation (METAR)")
-                expect(page.locator("#hour-detail")).to_contain_text("0.25 in")
+                expect(page.locator("#hour-detail")).to_contain_text("0.3 in")
+                expect(page.locator("#hour-detail")).not_to_contain_text("0.25 in")
+                expect(page.locator("#chart-readout")).to_contain_text("0.3 in")
                 expect(page.locator("#hour-detail")).to_contain_text("<0.001 in")
                 expect(page.locator("figcaption").last).to_have_text("Surface water (in)")
                 page.locator("#next").click()

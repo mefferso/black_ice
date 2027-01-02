@@ -50,8 +50,10 @@ test('regional rows preserve carry-in, gap, unavailable tail, snow and chronolog
 test('phase labels distinguish absent QPF, trace, ambiguous phase and zero',()=>{
  assert.equal(phaseLabel({qpf_mm:null,phase:'rain'}),'QPF unavailable');
  assert.equal(phaseLabel({qpf_mm:0,phase:'unknown'}),'No QPF in forecast inputs');
- assert.equal(phaseLabel({qpf_mm:.00254,phase:'rain'}),'Rain · <0.001 in');
- assert.equal(phaseLabel({qpf_mm:1,phase:'unknown'}),'Phase unresolved · 0.039 in');
+ assert.equal(phaseLabel({qpf_mm:.00254,phase:'rain'}),'Rain · <0.1 in');
+ assert.equal(phaseLabel({qpf_mm:1,phase:'unknown'}),'Phase unresolved · <0.1 in');
+ assert.equal(phaseLabel({qpf_mm:6.35,phase:'rain'}),'Rain · 0.3 in');
+ assert.equal(phaseLabel({qpf_mm:25.4,phase:'rain'}),'Rain · 1.0 in');
  assert.equal(chartIndex(80,48,112,24),12);
  assert.equal(chartIndex(-100,48,112,24),0);
  assert.equal(chartIndex(999,48,112,24),23);
