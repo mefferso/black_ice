@@ -1,0 +1,20 @@
+{
+  "source": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/0/query?where=1%3D1&geometry=-92%2C29%2C-88.2%2C31.6&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=BASENAME&returnGeometry=true&outSR=4326&f=geojson&geometryPrecision=4",
+  "vintage": "2026-01-01",
+  "retrieved_utc_date": "2027-01-02",
+  "source_sha256": "4b14c4fbdc5a23b98f15cf33584b8c8720776b9b7611c7e89efc627e8ffd9386",
+  "source_features": 82,
+  "processed_routes": [
+    "10",
+    "110",
+    "12",
+    "310",
+    "510",
+    "55",
+    "59",
+    "610"
+  ],
+  "processed_lines": 82,
+  "tolerance_degrees": 0.0015,
+  "output_sha256": "b6d82f8d67d3933b14eaf8ce5d3afc8f8c157f32ed6a3a9a277fc97fafc45eee"
+}

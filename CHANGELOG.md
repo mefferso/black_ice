@@ -2,6 +2,12 @@
 
 Selected release history; GitHub commits, PRs and scientific QA records are authoritative. Entries are not automatically a scientific validation statement.
 
+## 2027-01-02 UTC — regional decision support and feasibility
+
+- Default 24-hour overview, compact regional status, minimum estimated surface temperature layer, regional timing matrix and aligned location charts, with missing rows, unresolved states, snow and boundary censoring explicitly distinguished.
+- Census interstate geographic references and optional FHWA bridge inventory labels; no new modeled locations or areal/route safety claims.
+- Separately reproducible research-only HRRR radiation, hourly QPF timing, initialization, moisture-state and retention feasibility. No promotion or calibrated skill assertion. Existing model, forcing, locations, schema, archive and six-hour cadence unchanged.
+
 ## 2027-01-01 UTC — Phase 1 experimental release
 
 - [PR #46](https://github.com/mefferso/black_ice/pull/46) merged at `d3aacac` after Dom accepted `46757b6`. Includes publication recovery guards, current-hour navigation, thermal-gap provenance and censoring, METAR phase/amount handling, checkpoint/cache integrity, and publication and browser validation.

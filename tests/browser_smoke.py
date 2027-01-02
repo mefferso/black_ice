@@ -18,6 +18,7 @@ def check_clock_and_refresh(page, fixture):
     threshold = fixture["stale_after_hours"]
     page.clock.install(time=generation + timedelta(hours=threshold - 1, minutes=59, seconds=10))
     page.reload()
+    page.locator("#map-mode").select_option("hourly")
     expect(page.locator("#lead")).to_have_text(f"+{threshold} h")
     expect(page.locator("#notice")).not_to_contain_text("Stale")
     page.clock.fast_forward(60_000)
@@ -86,6 +87,7 @@ def main():
                 page.goto(url)
                 expect(page.locator("#notice")).to_contain_text("Expired")
                 expect(page.locator("#notice")).to_contain_text("Partial coverage")
+                page.locator("#map-mode").select_option("hourly")
                 expect(page.locator(".leaflet-marker-icon")).to_have_count(30)
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
                 page.wait_for_function("""() => {
