@@ -2,6 +2,10 @@
 
 Selected release history; GitHub commits, PRs and scientific QA records are authoritative. Entries are not automatically a scientific validation statement.
 
+## 2027-01-02 UTC — freeze-race readout (display only)
+
+- The location panel gains a "Freeze race — wet pavement vs. freezing" readout for both surfaces: the first at/below-freezing sample (bracketed, already-frozen, or gap-censored), modeled water at that sample in dry/thin/substantial bands tied to the index scale, the end of the last tracked precipitation before the crossing, and the drying window between them. Surfaces that never cross report their minimum estimated pavement temperature. Pure derivation from published hourly rows in `site/freezerace.mjs`; no model, schema or publication change. Owner-requested for the post-frontal wet-road decision (rain ends, cold air arrives hours later).
+
 ## 2027-01-02 UTC — unresolved-moisture Unknown suppression fix (model 4.0-experimental.7)
 
 - Zero glaze indexes are no longer suppressed by moisture/amount/phase uncertainty when modeled pavement is above 5 °C; the uncertainty remains recorded and latched for later cold hours. A missing precipitation amount with phase resolved to `none` no longer latches moisture uncertainty. Antecedent hours whose QPE amount is unavailable resolve phase to `none` when the selected station's complete METAR positively reports no precipitation (amount stays missing in coverage). NDFD null-weather placeholder hours adopt the unanimous resolved phase of their single QPF source interval, flagged as adopted.
