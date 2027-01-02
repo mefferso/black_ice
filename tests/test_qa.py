@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from blackice.forecast import HORIZON, SCHEMA, SPINUP, completeness, episodes, publish, readiness, validate
 from blackice.model import Settings
-from blackice.sources import HOUR, LOCATIONS, grid_series, metar_phase, metar_reports, ndfd_hours, observations, weather_phase
+from blackice.sources import HOUR, LOCATIONS, grid_series, metar_phase, metar_reports, metar_thermal, ndfd_hours, observations, weather_phase
 from test_science import NIGHT, LOCATION, established, forcing, step
 
 
@@ -22,6 +22,25 @@ def report(code="KBTR", minute=53, **updates):
 
 
 class AuditSources(unittest.TestCase):
+    def test_awc_obscured_sky_ovx_decodes_as_full_cloud_cover(self):
+        # AWC encodes vertical visibility (dense fog, VV in the raw report)
+        # with cover code OVX. An obscured sky is full cover; leaving OVX
+        # unmapped decoded every fog report to cloud=None and censored
+        # Pascagoula for two antecedent hours on 2027-01-02 (KPQL fogged in
+        # 03:00-05:00Z) even though temperature, dew point and wind were
+        # present and continuous.
+        fog = report(code="KPQL", cover="OVX", temp=8.3, dewp=8.3,
+                     clouds=[{"cover": "OVX", "base": 200}],
+                     rawOb="SPECI KPQL 020400Z AUTO 00000KT 1/4SM FG VV002 08/08 A3022 RMK AO2 T00830083 $")
+        (air, dew, wind, cloud), _ = metar_thermal(fog)
+        self.assertEqual((air, dew), (8.3, 8.3))
+        self.assertEqual(cloud, 1)
+        layer_only = report(code="KPQL", cover=None, temp=8.3, dewp=8.3,
+                            clouds=[{"cover": "OVX", "base": 100}],
+                            rawOb="METAR KPQL 020453Z AUTO 00000KT 1/2SM FG VV001 08/08 A3022 RMK AO2 T00830083 $")
+        self.assertEqual(metar_thermal(layer_only)[0][3], 1)
+
+
     def test_02_capped_batch_bisects_and_prefers_correction(self):
         def get(url):
             ids = url.partition("ids=")[2].partition("&")[0]
