@@ -6,7 +6,7 @@ on:
     branches: [black-ice-v4, main]
   workflow_dispatch:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '23 0,6,12,18 * * *'
 
 permissions:
   contents: read
@@ -40,6 +40,7 @@ jobs:
       - run: pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
       - run: PYTHONPATH=. python tests/browser_smoke.py
+      - run: PYTHONPATH=. python tests/browser_period.py
 
   forecast:
     needs: [tests, browser]

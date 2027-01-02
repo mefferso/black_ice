@@ -11,11 +11,11 @@
 ## Phases and work items
 
 ### Phase 1 — Operational and scientific integrity · [tracker #34](https://github.com/mefferso/black_ice/issues/34)
-**Experimental release deployed.** Dom accepted the final candidate and the owner authorized deployment. The [operational release record](docs/phase-1-experimental-release.md) covers live Pages verification, archive integrity and the read-only cadence report. Tracker #34 and issue #14 remain open for cadence and live recovery evidence.
+**Experimental release deployed.** Dom accepted the final candidate and the owner authorized deployment. The [operational release record](docs/phase-1-experimental-release.md) covers live Pages verification, archive integrity and the read-only cadence report. Tracker #34 and issue #14 remain open for six-hour cadence and live recovery evidence. Owner changed the target Jan. 2 from hourly publication to every six hours; external scheduler/shadow #59 and draft PR #60 are paused (do not merge or close #60). Target 00:23/06:23/12:23/18:23 UTC, >7h stale warning, ≥8h recovery under existing guards, subject to independent review and separate deployment approval.
 
 | ID | Issue | Work item |
 | --- | --- | --- |
-| P1-01 | [#14](https://github.com/mefferso/black_ice/issues/14) | Reliable hourly publication, watchdog and stale-cycle handling |
+| P1-01 | [#14](https://github.com/mefferso/black_ice/issues/14) | Six-hour publication, watchdog and stale-cycle handling |
 | P1-02 | [#15](https://github.com/mefferso/black_ice/issues/15) | Reconstruct or censor state across missing thermal forcing |
 | P1-03 | [#16](https://github.com/mefferso/black_ice/issues/16) | Honor unresolved hydrometeors throughout hourly METAR QPE window |
 | P1-04 | [#17](https://github.com/mefferso/black_ice/issues/17) | Distinguish zero-QPF ambiguity from genuinely missing moisture evidence |
@@ -48,7 +48,7 @@ Gate: Verified observation access (or explicit local limitations), preregistered
 Gate: Compare changes individually against frozen baseline and held-out observations, establish availability, preserve fallback, promote only improvements.
 
 ### Phase 4 — Operational forecast interface · [tracker #37](https://github.com/mefferso/black_ice/issues/37)
-**Deferred pending previous gate and owner direction.**
+**Owner-authorized UI-only work is active for #27 while Phase 2 observation acquisition is paused.** #20 and #21 remain open; #22 and Phase 3 remain blocked. Draft [#56](https://github.com/mefferso/black_ice/pull/56) has targeted remediation for independent QA blockers #57 (boundary carry-in) and #58 (shared precipitation-only display classification), independently accepted at `c31daa2`. Draft #61 received a conditional pass at `5c49c54` pending reconciliation with #56. The combined candidate is pending Codex review and separate owner merge/deployment approval. UI work does not change model physics, forcing, forecast locations or published schema. #28–#30 are outside the authorization and remain untouched.
 
 | ID | Issue | Work item |
 | --- | --- | --- |

@@ -9,6 +9,7 @@ from math import isclose, isfinite
 from pathlib import Path
 import sys
 
+from .cadence import STALE_AFTER_HOURS
 from .model import State, Settings, SURFACES, advance
 from .sources import (
     HOUR, LOCATIONS, METAR_ENDPOINT, NDFD_FUTURE_TOLERANCE, THERMAL_FIELDS, atomic_json, get_grid, metar_reports, metar_station_coverage,
@@ -260,7 +261,7 @@ def build(now, runtime):
         point["completeness"] = completeness(point)
         points.append(point)
     return dict(schema=SCHEMA, model_version=MODEL_VERSION, configuration=SIGNATURE, icing_scope=ICING_SCOPE,
-                generated_at=now.isoformat(), stale_after_hours=3,
+                generated_at=now.isoformat(), stale_after_hours=STALE_AFTER_HOURS,
                 timezone="America/Chicago", research_guidance=True,
                 units={"temperature": "degC", "wind": "m/s", "water": "mm water equivalent"},
                 readiness=readiness(points, missing_metar),

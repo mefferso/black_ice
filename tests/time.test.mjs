@@ -36,3 +36,19 @@ test('stale initialization selects the interval containing now and reports expir
   assert.equal(forecastStatus(publication, 6 * 3600000), 'expired');
   assert.equal(defaultForecastHour(publication, 6 * 3600000), 0);
 });
+
+test('six-hour publications warn after seven elapsed hours while legacy and expiration remain intact', async () => {
+  const { forecastStatus, defaultForecastHour } = await import('../site/time.mjs');
+  const start = Date.parse('2027-01-02T00:00:00Z');
+  const iso = hour => new Date(start + hour * 3600000).toISOString();
+  const modern = {generated_at: iso(0), stale_after_hours: 7, points: [{
+    hours: Array.from({length:72}, (_, i) => ({interval_start:iso(i), state_time:iso(i+1)}))
+  }]};
+  assert.equal(forecastStatus(modern, start + 6*3600000), 'current');
+  assert.equal(forecastStatus(modern, start + 7*3600000), 'current');
+  assert.equal(forecastStatus(modern, start + 7*3600000+1), 'stale');
+  assert.equal(defaultForecastHour(modern, start + 8*3600000), 8);
+  assert.equal(forecastStatus(modern, start + 72*3600000), 'expired');
+  assert.equal(forecastStatus({...modern, stale_after_hours:3}, start + 4*3600000), 'stale');
+  assert.equal(forecastStatus(null, start), 'unavailable');
+});

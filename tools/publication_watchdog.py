@@ -6,16 +6,19 @@ from datetime import datetime, timedelta, timezone
 from math import isfinite
 from urllib.request import urlopen
 
+from blackice.cadence import RECOVERY_AFTER_HOURS, RETRY_COOLDOWN_MINUTES, STALE_AFTER_HOURS
 from blackice.forecast import HORIZON, ICING_SCOPE, MODEL_VERSION, SCHEMA, episodes, strings, validate
 from blackice.sources import HOUR, LOCATIONS, utc
 
 
 def recovery_reason(now, generated, runs):
-    if generated is not None and timedelta() <= now - generated < 2 * HOUR:
-        return "fresh"
+    if generated is not None and timedelta() <= now - generated < RECOVERY_AFTER_HOURS * HOUR:
+        # A visible stale warning precedes recovery eligibility. Do not call
+        # genuinely stale guidance fresh merely because the retry grace remains.
+        return "fresh" if now - generated <= STALE_AFTER_HOURS * HOUR else "stale; recovery grace"
     if any(run["status"] != "completed" for run in runs):
         return "forecast in flight"
-    if runs and now - utc(runs[0]["createdAt"]) < timedelta(minutes=45):
+    if runs and now - utc(runs[0]["createdAt"]) < timedelta(minutes=RETRY_COOLDOWN_MINUTES):
         return "retry cooldown"
     return "dispatch"
 

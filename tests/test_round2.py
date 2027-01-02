@@ -102,6 +102,8 @@ class PhaseTiming(TestCase):
                 "blackice.forecast.get_grid", return_value=(None, {})
             ):
                 document, _ = build(end.replace(minute=10), Path("runtime"))
+                self.assertEqual(document["stale_after_hours"], 7)
+                self.assertEqual(len(document["points"][0]["hours"]), 72)
                 actual = document["points"][0]["antecedent"][0]
                 self.assertEqual(actual["qpf_mm"], amount)
                 self.assertEqual(actual["metar_accumulation"]["reported_mm"], 3.048)
