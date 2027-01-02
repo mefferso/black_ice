@@ -1,0 +1,24 @@
+name: Cloud shadow read-only validation
+on:
+  pull_request:
+    paths:
+      - 'tools/cloud_shadow.py'
+      - 'tests/test_cloud_shadow.py'
+      - 'cloud-shadow/**'
+      - '.github/workflows/shadow-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Synthetic shadow tests (no live calls)
+        run: python -m unittest discover -s tests -p test_cloud_shadow.py -v
+      - name: Python syntax
+        run: python -m compileall -q tools/cloud_shadow.py tests/test_cloud_shadow.py
