@@ -3,6 +3,7 @@
 Intentionally cannot dispatch workflows. Reuses production publication validation
 and recovery eligibility logic; never trusts a missing/partial dependency.
 """
+import hashlib
 import json
 import logging
 import os
@@ -17,7 +18,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 LOG = logging.getLogger(__name__)
 RUNS_URL = (
     "https://api.github.com/repos/mefferso/black_ice/actions/workflows/"
-    "forecast.yml/runs?branch=main&per_page=100&created=>={since}"
+    "forecast.yml/runs?branch=main&per_page=100&created=%3E%3D{since}"
 )
 
 
@@ -108,6 +109,12 @@ def check_shadow(*, now=None, publication_reader=read_publication,
         decision = recovery_reason(now, generated, runs)
         result["decision"] = decision
         result["would_dispatch"] = decision == "dispatch"
+        if result["would_dispatch"]:
+            # Stable across repeated 15-minute observations of the same
+            # unchanged stale publication + latest workflow run. This is
+            # an audit fingerprint, NOT a durable dispatch lock.
+            candidate = generated.isoformat() + "|" + runs[0]["createdAt"]
+            result["candidate_fingerprint"] = hashlib.sha256(candidate.encode()).hexdigest()[:16]
         return result
     except (ValueError, TypeError, KeyError, AttributeError, OSError,
             TimeoutError, json.JSONDecodeError) as error:
