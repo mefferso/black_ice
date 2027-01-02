@@ -196,6 +196,38 @@ class Sources(unittest.TestCase):
         self.assertEqual(rows[0]["pop"], 90)
         self.assertIsNone(rows[0]["qpf_mm"])
 
+    def test_ndfd_null_weather_placeholder_adopts_phase_from_same_qpf_interval(self):
+        axis = [NIGHT + i * HOUR for i in range(6)]
+        _, rows = ndfd_hours({
+            "updateTime": NIGHT.isoformat(),
+            "quantitativePrecipitation": {"uom": "wmoUnit:mm", "values": [
+                {"validTime": NIGHT.isoformat() + "/PT6H", "value": 6}]},
+            "weather": {"values": [
+                {"validTime": NIGHT.isoformat() + "/PT3H", "value": [{"weather": None}]},
+                {"validTime": (NIGHT + 3 * HOUR).isoformat() + "/PT3H",
+                 "value": [{"weather": "rain_showers"}]},
+            ]},
+        }, axis, NIGHT)
+        self.assertEqual([row["phase"] for row in rows], ["rain"] * 6)
+        self.assertTrue(all("same QPF interval" in " ".join(row["flags"]) for row in rows[:3]))
+        self.assertFalse(any("same QPF interval" in " ".join(row["flags"]) for row in rows[3:]))
+
+    def test_ndfd_placeholder_stays_unresolved_when_qpf_interval_phases_disagree(self):
+        axis = [NIGHT + i * HOUR for i in range(6)]
+        _, rows = ndfd_hours({
+            "updateTime": NIGHT.isoformat(),
+            "quantitativePrecipitation": {"uom": "wmoUnit:mm", "values": [
+                {"validTime": NIGHT.isoformat() + "/PT6H", "value": 6}]},
+            "weather": {"values": [
+                {"validTime": NIGHT.isoformat() + "/PT2H", "value": [{"weather": None}]},
+                {"validTime": (NIGHT + 2 * HOUR).isoformat() + "/PT2H",
+                 "value": [{"weather": "rain"}]},
+                {"validTime": (NIGHT + 4 * HOUR).isoformat() + "/PT2H",
+                 "value": [{"weather": "snow"}]},
+            ]},
+        }, axis, NIGHT)
+        self.assertEqual([row["phase"] for row in rows[:2]], [None, None])
+
     def test_metar_distinguishes_snow_and_freezing_fog(self):
         self.assertEqual(metar_phase("METAR KPQL +SN RMK AO2", 3), ("snow", False))
         self.assertEqual(metar_phase("METAR KPQL FZFG RMK AO2", 0), ("none", True))

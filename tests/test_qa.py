@@ -42,6 +42,13 @@ class AuditSources(unittest.TestCase):
     def test_02_missing_reports_stay_missing(self):
         self.assertEqual(next(observations(LOCATION, [NIGHT], [], {}, ["KBTR"]))["observation_status"], "missing")
 
+    def test_02_missing_qpe_with_clear_metar_resolves_phase_only(self):
+        actual = next(observations(LOCATION, [NIGHT], [report()], {}))
+        self.assertIsNone(actual["qpf_mm"])
+        self.assertEqual(actual["phase"], "none")
+        self.assertIn("METAR reports no precipitation", " ".join(actual["flags"]))
+        self.assertIn("Antecedent precipitation unavailable", actual["flags"])
+
     def test_03_cor_discrepancy_and_alternative(self):
         suspect = report(temp=0, dewp=6, rawOb=report()["rawOb"] + " COR")
         fallback = report(code="KHDC", lon=LOCATION["lon"] + .04, temp=11, dewp=3)

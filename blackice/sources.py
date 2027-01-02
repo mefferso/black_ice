@@ -239,6 +239,36 @@ def ndfd_hours(properties, hours, now):
                          cloud=cloud / 100 if cloud is not None else None, qpf_mm=qpf,
                          pop=pop, ndfd_ice_mm=ice, ndfd_snow_mm=snow, phase=phase,
                          freezing_fog=fog, ndfd_intervals=intervals, flags=flags))
+    # NDFD weather grids carry long placeholder intervals whose weather value
+    # is null, interleaved with resolved weather inside the same QPF source
+    # interval. The QPF amount is already apportioned uniformly across that
+    # interval, so when every weather-resolved hour sharing the hour's single
+    # QPF interval agrees on one phase, adopt it for a placeholder hour
+    # instead of leaving its amount unresolved. Placeholder means the hour's
+    # own weather types are non-precipitation only, with no unsupported code
+    # and no freezing fog; disagreement leaves the phase unresolved.
+    weather_series = fields[6]
+    for i, row in enumerate(data):
+        if row["phase"] is not None or not row["qpf_mm"] or row["freezing_fog"]:
+            continue
+        types = ndfd_weather_types(weather_series[i]) or set()
+        if types - NDFD_NONPRECIPITATION or types & set().union(*NDFD_PHASE_CODES.values()):
+            continue
+        records = row["ndfd_intervals"].get("quantitativePrecipitation") or []
+        if len(records) != 1:
+            continue
+        interval_key = (records[0]["start"], records[0]["end"])
+        donors = set()
+        for other in data:
+            if other["phase"] in ("rain", "snow", "active") and not other["freezing_fog"]:
+                other_records = other["ndfd_intervals"].get("quantitativePrecipitation") or []
+                if len(other_records) == 1 and \
+                        (other_records[0]["start"], other_records[0]["end"]) == interval_key:
+                    donors.add(other["phase"])
+        if len(donors) == 1:
+            row["phase"] = donors.pop()
+            row["flags"].append("NDFD weather placeholder this hour; phase adopted from "
+                                "resolved weather in the same QPF interval")
     return issued, data
 
 
@@ -548,6 +578,15 @@ def observations(loc, hours, reports, qpes, unavailable=(), *, as_of=None, check
                 phase = None
                 flags.append("Same-station METAR evidence leaves the hourly accumulation "
                              "partition and transition time unresolved")
+        if amount is None and phase is None and complete and not kinds and not unsupported \
+                and not trace and not match and not fog:
+            # The amount product is unavailable, but the selected station's
+            # complete report for this hour positively reports no
+            # precipitation: no present-weather kinds, no trace and no
+            # accumulation group. Resolve the phase only; the amount stays
+            # unavailable above and is still counted missing in coverage.
+            phase = "none"
+            flags.append("Precipitation amount unavailable; same-station METAR reports no precipitation this hour")
         if amount is None:
             flags.append("Antecedent precipitation unavailable")
         if phase is None:
