@@ -2,6 +2,7 @@ import { validPublication } from './publication.mjs';
 import { formatTime, formatInterval, forecastStatus, defaultForecastHour, icingSignals, icingSignal, precipitationEvidence } from './time.mjs';
 import { toInches, formatInches, waterAxisTicks } from './depth.mjs';
 import { summarizePeriod } from './period.mjs';
+import { freezeRace } from './freezerace.mjs';
 import { addGeographicReferences } from './geography.mjs';
 import { thermalEvidence, thermalBand, thermalBands, regionalRows, phaseLabel, chartIndex } from './overview.mjs';
 
@@ -491,9 +492,45 @@ function drawPeriodDetails(point) {
   });
 }
 
+function drawFreezeRace(point) {
+  const parent = $('freeze-race');
+  parent.replaceChildren();
+  if (!point || forecastState === 'expired') return;
+  element('h3', 'Freeze race — wet pavement vs. freezing', parent);
+  const labels = {bridge: 'Bridge', road: 'Road'};
+  for (const race of freezeRace(point)) {
+    const line = element('p', undefined, parent);
+    const name = labels[race.surface] + ' — ';
+    if (race.status === 'unknown') {
+      line.textContent = name + 'surface temperature unavailable in this forecast';
+    } else if (race.status === 'no-freeze') {
+      line.textContent = name + `pavement stays above freezing (minimum ${show(fahrenheit(race.minPavementC), 1)} °F)`;
+    } else {
+      const when = race.status === 'already-frozen'
+        ? 'already at or below freezing at the first forecast sample ' + formatTime(race.crossingBy)
+        : race.gapBefore
+          ? 'first at/below-freezing sample ' + formatTime(race.crossingBy) + ' · crossing bracket censored by an unknown sample before it'
+          : 'pavement reaches freezing between ' + formatInterval(race.crossingAfter, race.crossingBy);
+      const water = race.margin === 'unknown'
+        ? 'modeled water at the crossing is unresolved'
+        : race.margin === 'dry'
+          ? `crosses dry — no modeled film left (${depthWithUnit(race.waterAtCrossingMm)} water at the crossing sample)`
+          : `${depthWithUnit(race.waterAtCrossingMm)} of modeled water at the crossing sample — ` +
+            (race.margin === 'thin' ? 'thin film left, a marginal call' : 'substantial film left');
+      const drying = race.precipEnd
+        ? ` · last precipitation in tracked inputs ended ${formatTime(race.precipEnd)} · ${race.dryingWindowHours} h drying window`
+        : ' · no precipitation in tracked inputs before the crossing';
+      line.textContent = name + when + ' · ' + water + drying;
+    }
+  }
+  element('p', 'Derived from the modeled hourly film and pavement estimates above; not measured pavement conditions.', parent)
+    .className = 'muted';
+}
+
 function drawDetails(point, row) {
   if (mapMode === 'period') drawPeriodDetails(point);
   else drawHourlyDetails(point, row);
+  drawFreezeRace(point);
 }
 
 function drawSummary() {
