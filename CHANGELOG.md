@@ -4,7 +4,7 @@ Selected release history; GitHub commits, PRs and scientific QA records are auth
 
 ## 2027-01-02 UTC — regional decision support and feasibility
 
-- Display precipitation/QPF totals to one decimal inch; retain trace distinction, missingness and fine liquid-film/ice/SWE precision. No change to numerical inputs or model calculations.
+- Display all water-equivalent depths to one decimal inch (QPF/QPE, liquid film, frozen water, and SWE), with trace distinction and missingness preserved. Surface-water chart ticks use distinct tenths; plotted values and model calculations remain unrounded.
 
 - Default 24-hour overview, compact regional status, minimum estimated surface temperature layer, regional timing matrix and aligned location charts, with missing rows, unresolved states, snow and boundary censoring explicitly distinguished.
 - Census interstate geographic references and optional FHWA bridge inventory labels; no new modeled locations or areal/route safety claims.

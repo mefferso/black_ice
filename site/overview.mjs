@@ -68,6 +68,6 @@ const phases={rain:'Rain',snow:'Snow',freezing_rain:'Freezing rain',freezing_dri
 export function phaseLabel(row) {
   if (!Number.isFinite(row?.qpf_mm)) return 'QPF unavailable';
   if (row.qpf_mm === 0) return 'No QPF in forecast inputs';
-  return (phases[row.phase] || 'Phase unresolved') + ' · ' + formatInches(toInches(row.qpf_mm),1) + ' in';
+  return (phases[row.phase] || 'Phase unresolved') + ' · ' + formatInches(toInches(row.qpf_mm)) + ' in';
 }
 export const chartIndex = (pixel,left,right,length)=>Math.min(length-1,Math.max(0,Math.round((pixel-left)/(right-left)*(length-1))));

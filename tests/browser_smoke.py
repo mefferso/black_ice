@@ -70,6 +70,7 @@ def main():
         row["qpe_product"] = "METAR one-hour amount"
     fixture["points"][0]["hours"][0]["qpf_mm"] = 6.35
     fixture["points"][0]["hours"][0]["bridge"]["ice_mm"] = 0.00254
+    fixture["points"][0]["hours"][0]["bridge"]["liquid_mm"] = 0.7874
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=root))
     Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
@@ -84,6 +85,15 @@ def main():
                 page.route("https://tile.openstreetmap.org/**",
                            lambda route: route.fulfill(path=root / "vendor/images/layers.png"))
                 page.route("**/forecast.json", lambda route: route.fulfill(json=fixture))
+                page.add_init_script("""(() => {
+                    window.waterTicks = [];
+                    const original = CanvasRenderingContext2D.prototype.fillText;
+                    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...args) {
+                        if (this.canvas.getAttribute('aria-label')?.startsWith('Surface water') && x === 50)
+                            window.waterTicks.push(String(text));
+                        return original.call(this, text, x, y, ...args);
+                    };
+                })();""")
                 page.goto(url)
                 expect(page.locator("#notice")).to_contain_text("Expired")
                 expect(page.locator("#notice")).to_contain_text("Partial coverage")
@@ -103,7 +113,13 @@ def main():
                 expect(page.locator("#hour-detail")).to_contain_text("0.3 in")
                 expect(page.locator("#hour-detail")).not_to_contain_text("0.25 in")
                 expect(page.locator("#chart-readout")).to_contain_text("0.3 in")
-                expect(page.locator("#hour-detail")).to_contain_text("<0.001 in")
+                expect(page.locator("#hour-detail dt").filter(has_text="Liquid film").locator("..").locator("dd")).to_have_text("<0.1 in")
+                expect(page.locator("#hour-detail dt").filter(has_text="Total modeled frozen water").locator("..").locator("dd")).to_have_text("<0.1 in")
+                expect(page.locator("#hour-detail dt").filter(has_text="Snow water equivalent").locator("..").locator("dd")).to_have_text("0.0 in")
+                assert set(page.evaluate("window.waterTicks")) == {"0.0", "0.1", "QPF"}
+                expect(page.locator("#values tr").first.locator("td").nth(5)).to_have_text("<0.1")
+                expect(page.locator("#values tr").first.locator("td").nth(6)).to_have_text("<0.1")
+                expect(page.locator("#values tr").first.locator("td").nth(7)).to_have_text("0.0")
                 expect(page.locator("figcaption").last).to_have_text("Surface water (in)")
                 page.locator("#next").click()
                 expect(page.locator("#lead")).to_have_text("+2 h")
