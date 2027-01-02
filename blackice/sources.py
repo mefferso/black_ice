@@ -399,7 +399,7 @@ def metar_thermal(row):
         flags.append("METAR dew point exceeds air temperature tolerance")
         decoded = [None, None]
     cover_codes = {"CLR": 0, "SKC": 0, "NSC": 0, "NCD": 0, "FEW": 0.20,
-                   "SCT": 0.42, "BKN": 0.75, "OVC": 1, "VV": 1}
+                   "SCT": 0.42, "BKN": 0.75, "OVC": 1, "VV": 1, "OVX": 1}
     cloud = cover_codes.get(row.get("cover"))
     if cloud is None:
         entries = [cover_codes.get(layer.get("cover")) for layer in row.get("clouds") or []

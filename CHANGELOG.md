@@ -2,6 +2,10 @@
 
 Selected release history; GitHub commits, PRs and scientific QA records are authoritative. Entries are not automatically a scientific validation statement.
 
+## 2027-01-02 UTC — AWC obscured-sky (OVX) METAR cover code decoded
+
+- `metar_thermal` now maps AWC's `OVX` cover code (vertical visibility in dense fog) to full cloud cover, like the existing `VV` entry. OVX was the only cover code in the AWC feed missing from the table, so every fog report decoded to cloud=None; when a station spent a full clock hour in fog (KPQL, 03:00–05:00Z on 2027-01-02), the antecedent hour had no usable thermal report, the surface state was censored, and Pascagoula published its first 6 forecast hours Unknown on both surfaces. Temperature, dew point and wind were present throughout. One-line decode fix plus a regression test using the actual KPQL fog reports.
+
 ## 2027-01-02 UTC — freeze-race readout (display only)
 
 - The location panel gains a "Freeze race — wet pavement vs. freezing" readout for both surfaces: the first at/below-freezing sample (bracketed, already-frozen, or gap-censored), modeled water at that sample in dry/thin/substantial bands tied to the index scale, the end of the last tracked precipitation before the crossing, and the drying window between them. Surfaces that never cross report their minimum estimated pavement temperature. Pure derivation from published hourly rows in `site/freezerace.mjs`; no model, schema or publication change. Owner-requested for the post-frontal wet-road decision (rain ends, cold air arrives hours later).
