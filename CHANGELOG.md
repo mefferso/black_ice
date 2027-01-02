@@ -4,6 +4,8 @@ Selected release history; GitHub commits, PRs and scientific QA records are auth
 
 ## 2027-01-02 UTC — regional decision support and feasibility
 
+- Display precipitation/QPF totals to one decimal inch; retain trace distinction, missingness and fine liquid-film/ice/SWE precision. No change to numerical inputs or model calculations.
+
 - Default 24-hour overview, compact regional status, minimum estimated surface temperature layer, regional timing matrix and aligned location charts, with missing rows, unresolved states, snow and boundary censoring explicitly distinguished.
 - Census interstate geographic references and optional FHWA bridge inventory labels; no new modeled locations or areal/route safety claims.
 - Separately reproducible research-only HRRR radiation, hourly QPF timing, initialization, moisture-state and retention feasibility. No promotion or calibrated skill assertion. Existing model, forcing, locations, schema, archive and six-hour cadence unchanged.

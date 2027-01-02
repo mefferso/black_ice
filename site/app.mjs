@@ -308,7 +308,7 @@ function drawHourlyDetails(point, row) {
   values.className = 'key-value';
   for (const [label, value] of [
     ['Estimated surface', show(fahrenheit(risk.pavement_c)) + ' °F'], ['Forecast air', show(fahrenheit(row.air_c)) + ' °F'],
-    ['Forecast dewpoint', show(fahrenheit(row.dew_c)) + ' °F'], ['Hourly QPF', depthWithUnit(row.qpf_mm, 2)],
+    ['Forecast dewpoint', show(fahrenheit(row.dew_c)) + ' °F'], ['Hourly QPF', depthWithUnit(row.qpf_mm, 1)],
     ['Forecast precipitation phase', phaseLabel(row)],
     ['Liquid film (modeled)', depthWithUnit(risk.liquid_mm)], ['Total modeled frozen water', depthWithUnit(risk.ice_mm)],
     ['Snow water equivalent', depthWithUnit(risk.snow_swe_mm)], ['Confidence', risk.confidence],
@@ -318,7 +318,7 @@ function drawHourlyDetails(point, row) {
     element('dd', value, group);
   }
   const evidence = precipitationEvidence(point, hour);
-  const amount = ({total, missing}) => `${depthWithUnit(total, 2)}${missing ? ` known · ${missing} missing hours` : ''}`;
+  const amount = ({total, missing}) => `${depthWithUnit(total, 1)}${missing ? ` known · ${missing} missing hours` : ''}`;
   const products = new Set((point.antecedent || []).filter(row => Number.isFinite(row.qpf_mm))
     .map(row => row.qpe_product?.startsWith('MultiSensor') ? 'MRMS' :
       row.qpe_product === 'METAR one-hour amount' ? 'METAR' : 'source unavailable'));
