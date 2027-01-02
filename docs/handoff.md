@@ -1,7 +1,7 @@
 # Black Ice — current handoff
 Updated 2027-01-01 UTC after the Phase 2 development-inventory acceptance and owner authorization to consolidate #54/#55.
 
-Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LIX bridge/road icing model, Python backend (NDFD, MRMS, AWC METAR), vanilla JS/Leaflet GitHub Pages, hourly Actions and as-issued archive. Production: https://mefferso.github.io/black_ice/.
+Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LIX bridge/road icing model, Python backend (NDFD, MRMS, AWC METAR), vanilla JS/Leaflet GitHub Pages, six-hour intended publication via Actions (candidate awaiting review), hourly forecast intervals and as-issued archive. Production: https://mefferso.github.io/black_ice/.
 
 **First action in fresh session:** Inspect current main, branches, open PRs/issues, workflow logs and roadmap before changing code. This snapshot can become stale.
 
@@ -58,3 +58,7 @@ Dom gave a conditional pass at `85ca485` for development-only inventory. He repr
 [Final independent PASS for b397249](https://github.com/mefferso/black_ice/pull/55#issuecomment-8274908867): Dom recovered his exact alternate and independently calculated sorted header/record-line SHA-256 `0f6052d85134dbef97d9facf2e23a2074c9cd007100a5880d93a44fd91f8cc53`, matching both prior variants. He independently passed 70 Python and 16 Node tests, syntax and diff checks. The strict original hash remains pinned; no code, registry, eligibility or protocol change. Owner authorized ancestry-preserving consolidation of #54 (includes #53) then #55; check live PR/merge status rather than relying on this snapshot.
 
 Next: prioritize the LADOTD I-10/US 51/I-55 pilot documented in the July 2024 Northshore ITS architecture, then MDOT and Iowa metadata as needed. First ask for inventory, historical as-built configuration, road/deck mounts, sensor types, cadence, QC/condition semantics, station history, retention/export access, treatment records and permitted reuse; determine if pavement observations exist for Jan 2025 without acquiring new outcome values before registry/dependency review. See [local leads](pavement-observations.md#regional-data-leads-after-independent-review). Owner-reviewed inquiry only; no agency outreach authorized by the merge instruction. #20/#21 remain open, #22 blocked; no holdout retrieval, benchmarking, tuning or production forecast changes.
+
+
+## Owner cadence decision — Jan. 2, 2027
+The owner no longer requires hourly publications. The new candidate targets 00:23, 06:23, 12:23 and 18:23 UTC; all 72 hourly forecast intervals, model, forcing, locations and schema are unchanged. New publication metadata warns after 7h; existing lightweight hourly :53 watchdog checks request recovery at age ≥8h or missing/invalid, only with existing in-flight and 45min cooldown guards. Old archive thresholds and bytes remain intact. Monitor #14/#34 against the new target only after the separately authorized merge/deploy, not retroactively. Four natural recoveries were confirmed under old policy; hourly cadence was inadequate, not a current requirement. #59 and draft #60 are paused, not merged or closed. #56 is separate and independently accepted; no unrelated UI changes included. Keep #20/#21 open, #22 blocked, #28–30 untouched. See [watchdog timing policy](publication-watchdog.md).

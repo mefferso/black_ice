@@ -6,7 +6,7 @@ on:
     branches: [black-ice-v4, main]
   workflow_dispatch:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '23 0,6,12,18 * * *'
 
 permissions:
   contents: read

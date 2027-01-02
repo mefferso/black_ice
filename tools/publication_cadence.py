@@ -6,6 +6,7 @@ import statistics
 import subprocess
 from urllib.request import urlopen
 
+from blackice.cadence import PUBLICATION_INTERVAL_HOURS, RECOVERY_AFTER_HOURS, STALE_AFTER_HOURS
 from blackice.sources import utc
 
 REPOSITORY = "mefferso/black_ice"
@@ -53,6 +54,9 @@ def report(now):
     ordered = ([prior] if prior is not None else []) + [when for when, _, _ in publications]
     gaps = [(second - first).total_seconds() / 60 for first, second in zip(ordered, ordered[1:])]
     print(f"## Pages cadence from {cutoff.isoformat()} to {now.isoformat()}\n")
+    print(f"- {PUBLICATION_INTERVAL_HOURS}-hour target ({24 // PUBLICATION_INTERVAL_HOURS} nominal scheduled starts per 24 hours); "
+          f"new-cycle stale warning >{STALE_AFTER_HOURS} h, recovery threshold {RECOVERY_AFTER_HOURS} h.")
+    print("- Trigger counts are observed starts, not matched cron slots; transition windows may include the prior schedule.")
     print(f"- Successful Pages publications in window: {len(publications)}.")
     print("- Workflow triggers: " + ", ".join(f"{key} {attempts[key]}" for key in sorted(relevant)) + ".")
     if gaps:
@@ -69,8 +73,15 @@ def report(now):
         with urlopen(PAGES_FORECAST, timeout=20) as response:
             forecast = json.load(response)
         generated = utc(forecast["generated_at"])
-        print(f"- Live generation: {generated.isoformat()}, age {(now - generated).total_seconds() / 60:.1f} min, "
-              f"readiness {forecast['readiness']['status']}.")
+        age = (now - generated).total_seconds() / 3600
+        published_threshold = forecast["stale_after_hours"]
+        if type(published_threshold) not in (int, float) or not 0 < published_threshold <= 72 or age < 0:
+            raise ValueError("Invalid live generation metadata")
+        freshness = "stale" if age > published_threshold else "within published freshness threshold"
+        recovery = "age eligible; other guards apply" if age >= RECOVERY_AFTER_HOURS else "below age threshold"
+        print(f"- Live generation: {generated.isoformat()}, age {age * 60:.1f} min, "
+              f"readiness {forecast['readiness']['status']}; {freshness} (published >{published_threshold} h); "
+              f"recovery: {recovery}.")
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"- Live generation could not be read ({type(exc).__name__}).")
     for when, event, url in publications:
@@ -82,7 +93,7 @@ def report(now):
         latest = watchdog[0]
         print(f"- [Latest watchdog]({latest['html_url']}) at {latest['created_at']}: "
               f"{latest['conclusion'] or latest['status']}.")
-    print("\nThis sample measures observed delivery. No hourly service-level or skill claim is implied.")
+    print("\nThis sample measures observed delivery. No six-hour service-level or skill claim is implied.")
 
 
 if __name__ == "__main__":

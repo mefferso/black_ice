@@ -16,11 +16,11 @@ cp runtime/forecast.json site/forecast.json
 python -m http.server 3000 --directory site
 ```
 
-Open `http://localhost:3000/`. The static site and machine-readable `forecast.json` can be served from any base path. A failed update leaves the previous file available, with a stale status after three hours and an expired status after the forecast period. A stale load opens the current interval while valid. The app checks for a newer cycle every five minutes.
+Open `http://localhost:3000/`. The static site and machine-readable `forecast.json` can be served from any base path. A failed update leaves the previous file available, with a stale status once a newly issued forecast is older than seven hours and an expired status after the forecast period. A stale load opens the current interval while valid. The app checks for a newer cycle every five minutes.
 
 ## GitHub Actions and Pages
 
-The [forecast workflow](.github/workflows/forecast.yml) tests pull requests, and runs live acquisition on pushes to the development branch and on hourly schedules once installed on the default branch. A branch run produces a downloadable `github-pages` artifact for review. The deployment job runs only on `main` and requires the repository's Pages source to be set to **GitHub Actions**. A successful publication is an atomic Pages deployment. A failed acquisition or coverage gate fails the run and retains the last deployment. The local process likewise validates before replacing `runtime/forecast.json`.
+The [forecast workflow](.github/workflows/forecast.yml) tests pull requests, and runs live acquisition on pushes to the development branch and at 00:23, 06:23, 12:23 and 18:23 UTC once installed on the default branch (six-hour issue cadence; hourly forecast samples remain unchanged). A branch run produces a downloadable `github-pages` artifact for review. The deployment job runs only on `main` and requires the repository's Pages source to be set to **GitHub Actions**. A successful publication is an atomic Pages deployment. A failed acquisition or coverage gate fails the run and retains the last deployment. The local process likewise validates before replacing `runtime/forecast.json`. The existing lightweight GitHub watchdog checks at :53 hourly but requests a recovery only for a missing/invalid publication or one at least eight hours old, subject to in-flight and 45-minute cooldown guards. Exact delivery is not guaranteed. Legacy publications retain their own stale threshold.
 
 The original Apps Script files are in [legacy](legacy). They are executable fixtures for the legacy regression tests. The Google Sheet is independent of this application.
 

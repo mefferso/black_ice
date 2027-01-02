@@ -16,6 +16,7 @@ Living record. Amend with date, rationale, code/PR, evidence and owner approval 
 | D10 | Phased development with independent Dom review, owner phase gates, and tracked findings. | 2026-12-31 organizational decision; 20 issue IDs / five phase trackers. GitHub authoritative; Drive optional for shared raw data or non-public materials, subject to access/rights. |
 | D11 | Treat pavement sensor/field data as direct truth only with sensor type/metadata/QC and suitable treatment context; land/soil/skin temperature proxies not direct road observations. | P2 and prior data-source feasibility work. |
 | D12 | Prioritize reliability, validated surface temperature, and onset/dissipation skill ahead of more physics or visual complexity. | Retrospective recommendation. |
+| D13 | Six-hour publication target, >7h stale warning, ≥8h recovery, existing 45min cooldown and hourly watchdog check. | Owner Jan. 2 directive; no hourly forecast publication requirement. #59/#60 paused; no external cloud infrastructure. Hourly valid-time/model axis and archive unchanged. Pending separate review/deployment. |
 
 Open research decisions (not approved production changes): watchdog implementation/provider, gap-duration thresholds, zero-QPF evidence rules, temporal allocation method, radiation model selection, initialization length, new surface classes, new forecast points, and any calibrated risk/ensemble output.
 

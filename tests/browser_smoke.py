@@ -10,25 +10,27 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 from test_qa import AuditPublication
+from blackice.cadence import STALE_AFTER_HOURS
 
 
 def check_clock_and_refresh(page, fixture):
     generation = datetime.fromisoformat(fixture["generated_at"])
-    page.clock.install(time=generation + timedelta(hours=2, minutes=59, seconds=10))
+    threshold = fixture["stale_after_hours"]
+    page.clock.install(time=generation + timedelta(hours=threshold - 1, minutes=59, seconds=10))
     page.reload()
-    expect(page.locator("#lead")).to_have_text("+3 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold} h")
     expect(page.locator("#notice")).not_to_contain_text("Stale")
     page.clock.fast_forward(60_000)
-    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 1} h")
     expect(page.locator("#notice")).to_contain_text("Stale")
     # An unchanged publication must continue advancing in automatic mode.
     with page.expect_response(lambda response: response.url.endswith("/forecast.json")):
         page.clock.fast_forward(3_600_000)
-    expect(page.locator("#lead")).to_have_text("+5 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 2} h")
     page.locator("#previous").click()
-    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 1} h")
     page.clock.fast_forward(3_600_000)
-    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 1} h")
     page.locator("#point").select_option("1")
     original = fixture["points"][1]["name"]
 
@@ -44,25 +46,25 @@ def check_clock_and_refresh(page, fixture):
     expect(page.locator("#notice")).to_contain_text("Update failed")
     expect(page.locator("#series-caption")).to_contain_text(original)
     expect(page.locator("#episodes")).to_contain_text("No positive modeled ice window")
-    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 1} h")
     page.unroute("**/forecast.json")
     page.route("**/forecast.json", lambda route: route.fulfill(json=changed))
     with page.expect_response(lambda response: response.url.endswith("/forecast.json")):
         page.clock.fast_forward(300_000)
     expect(page.locator("#series-caption")).to_contain_text("Recovered location")
     expect(page.locator("#notice")).not_to_contain_text("Update failed")
-    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 1} h")
     page.clock.fast_forward(72 * 3_600_000)
     expect(page.locator("#notice")).to_contain_text("Historical guidance only")
     expect(page.locator("#valid")).to_contain_text("Historical forecast")
-    expect(page.locator("#lead")).to_have_text("+4 h")
+    expect(page.locator("#lead")).to_have_text(f"+{threshold + 1} h")
 
 
 
 def main():
     root = Path(__file__).resolve().parents[1] / "site"
     fixture = AuditPublication().document(lambda i, *_: i < 20, lambda i: i < 20)
-    fixture["stale_after_hours"] = 3
+    fixture["stale_after_hours"] = STALE_AFTER_HOURS
     for row in fixture["points"][0]["antecedent"]:
         row["qpe_product"] = "METAR one-hour amount"
     fixture["points"][0]["hours"][0]["qpf_mm"] = 6.35
