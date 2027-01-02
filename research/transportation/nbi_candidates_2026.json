@@ -1,0 +1,312 @@
+{
+  "LA": {
+    "source": "https://www.fhwa.dot.gov/bridge/nbi/2026/GeoJSON/LA26.geojson",
+    "sha256": "3e8db6e2f9ed8de816e57d9c6f2660c846ef5869ff67ceaab03b05a63e3d0512",
+    "inventory_count": 12647,
+    "candidates": [
+      {
+        "inventory_id": "023600000020467",
+        "candidate": "I-10 Twin Span (eastbound)",
+        "inventory_name": "I0010 @ LAKE PONCHARTRAIN",
+        "inventory_location": "0.5 MI NE OF LA 11",
+        "inventory_lat": 30.15321,
+        "inventory_lon": -89.8556,
+        "carried_features": [
+          {
+            "name": "I-10E",
+            "route_id": "450-17-1-010"
+          }
+        ],
+        "nearest_representative_point": "Slidell, LA (St. Tammany)",
+        "distance_km": 15.3
+      },
+      {
+        "inventory_id": "023600000020468",
+        "candidate": "I-10 Twin Span (westbound)",
+        "inventory_name": "I0010 @ LAKE PONCHARTRAIN",
+        "inventory_location": "3.1 MI SW OF LA 433",
+        "inventory_lat": 30.21258,
+        "inventory_lon": -89.7932,
+        "carried_features": [
+          {
+            "name": "I-10 WB across Lake Pontchartrain",
+            "route_id": "450-17-2-010"
+          }
+        ],
+        "nearest_representative_point": "Slidell, LA (St. Tammany)",
+        "distance_km": 7.1
+      },
+      {
+        "inventory_id": "023602830802441",
+        "candidate": "US 90 Business Crescent City Connection",
+        "inventory_name": "US 90-B @ MISSISSIPPI RIVER | GREATER NEW ORLEANS #1",
+        "inventory_location": "US 90B OVER LA 428",
+        "inventory_lat": 29.93772,
+        "inventory_lon": -90.0618,
+        "carried_features": [
+          {
+            "name": "US 90-B",
+            "route_id": "283-08-1-010"
+          }
+        ],
+        "nearest_representative_point": "New Orleans, LA (Orleans)",
+        "distance_km": 1.8
+      },
+      {
+        "inventory_id": "023602830802442",
+        "candidate": "US 90 Business Crescent City Connection",
+        "inventory_name": "US 90-B @ MISSISSIPPI RIVER | GREATER NEW ORLEANS #2",
+        "inventory_location": "US 90-B over LA 428",
+        "inventory_lat": 29.93892,
+        "inventory_lon": -90.0523,
+        "carried_features": [
+          {
+            "name": "US 90-B WB",
+            "route_id": "283-08-2-010"
+          },
+          {
+            "name": "US 90-B HOV",
+            "route_id": "283-08-2-010"
+          }
+        ],
+        "nearest_representative_point": "New Orleans, LA (Orleans)",
+        "distance_km": 2.3
+      },
+      {
+        "inventory_id": "024504501400001",
+        "candidate": "I-10 Bonnet Carr\u00e9 Spillway (eastbound)",
+        "inventory_name": "I0010 @ BONNET CARRE SPILLWAY",
+        "inventory_location": "1.9 MI EAST OF I-55",
+        "inventory_lat": 30.07939,
+        "inventory_lon": -90.4102,
+        "carried_features": [
+          {
+            "name": "I-10 EB",
+            "route_id": "450-14-1-010"
+          }
+        ],
+        "nearest_representative_point": "LaPlace, LA (St. John the Baptist)",
+        "distance_km": 6.9
+      },
+      {
+        "inventory_id": "024504501400002",
+        "candidate": "I-10 Bonnet Carr\u00e9 Spillway (westbound)",
+        "inventory_name": "I0010 @ BONNET CARRE SPILLWAY",
+        "inventory_location": "1.9 MI EAST OF I-55",
+        "inventory_lat": 30.00675,
+        "inventory_lon": -90.2801,
+        "carried_features": [
+          {
+            "name": "I-10 WB",
+            "route_id": "450-14-2-010"
+          }
+        ],
+        "nearest_representative_point": "Metairie, LA (Jefferson)",
+        "distance_km": 12.5
+      },
+      {
+        "inventory_id": "035004500609931",
+        "candidate": "I-10 Atchafalaya, west floodway (upstream)",
+        "inventory_name": "I0010 @ W ATCHAFALAYA FLOODWAY",
+        "inventory_location": "2.5 MI EAST OF LA 347",
+        "inventory_lat": 30.32332,
+        "inventory_lon": -91.792,
+        "carried_features": [
+          {
+            "name": "I0010",
+            "route_id": "450-06-1-010"
+          }
+        ],
+        "nearest_representative_point": "Plaquemine, LA (Iberville)",
+        "distance_km": 53.6
+      },
+      {
+        "inventory_id": "035004500609932",
+        "candidate": "I-10 Atchafalaya, west floodway (upstream)",
+        "inventory_name": "I0010 @ W ATCHAFALAYA FLOODWAY",
+        "inventory_location": "4.47 Mi W of LA 3177",
+        "inventory_lat": 30.34282,
+        "inventory_lon": -91.72119,
+        "carried_features": [
+          {
+            "name": "I0010",
+            "route_id": "450-06-2-010"
+          }
+        ],
+        "nearest_representative_point": "Plaquemine, LA (Iberville)",
+        "distance_km": 47.1
+      },
+      {
+        "inventory_id": "611704500900001",
+        "candidate": "I-10 Mississippi River, Baton Rouge",
+        "inventory_name": "I-10 @ MISSISSIPPI RIVER|HORACE WILKINSON BRIDGE",
+        "inventory_location": "1 Mile West of I-110",
+        "inventory_lat": 30.4399,
+        "inventory_lon": -91.2048,
+        "carried_features": [
+          {
+            "name": "I-10 WB",
+            "route_id": "450-09-1-010"
+          },
+          {
+            "name": "I-10 EB",
+            "route_id": "450-09-1-010"
+          }
+        ],
+        "nearest_representative_point": "Port Allen, LA (West Baton Rouge)",
+        "distance_km": 1.5
+      },
+      {
+        "inventory_id": "624804520100001",
+        "candidate": "I-55 US 51 elevated roadway",
+        "inventory_name": "I0055 @ US 51/SWAMP",
+        "inventory_location": "I055 N. AT I010",
+        "inventory_lat": 30.08563,
+        "inventory_lon": -90.43101,
+        "carried_features": [
+          {
+            "name": "I0055",
+            "route_id": "452-01-1-010"
+          }
+        ],
+        "nearest_representative_point": "LaPlace, LA (St. John the Baptist)",
+        "distance_km": 5.2
+      },
+      {
+        "inventory_id": "624804520100002",
+        "candidate": "I-55 US 51 elevated roadway",
+        "inventory_name": "I0055 @ I-10 & US 51 & SWAMP",
+        "inventory_location": "11 Mi S of LA 22",
+        "inventory_lat": 30.28123,
+        "inventory_lon": -90.40106,
+        "carried_features": [
+          {
+            "name": "I0055",
+            "route_id": "452-01-2-010"
+          }
+        ],
+        "nearest_representative_point": "LaPlace, LA (St. John the Baptist)",
+        "distance_km": 25.1
+      },
+      {
+        "inventory_id": "625230123900731",
+        "candidate": "Lake Pontchartrain Causeway (southbound)",
+        "inventory_name": "CAUSEWAY SB @ LAKE PONTCHARTRAIN",
+        "inventory_location": "CAUSEWAY SOUTHBOUND",
+        "inventory_lat": 30.36399,
+        "inventory_lon": -90.09405,
+        "carried_features": [
+          {
+            "name": "CAUSEWAY SB",
+            "route_id": "103902419401192010"
+          }
+        ],
+        "nearest_representative_point": "Slidell, LA (St. Tammany)",
+        "distance_km": 31.6
+      },
+      {
+        "inventory_id": "625230123900732",
+        "candidate": "Lake Pontchartrain Causeway (northbound)",
+        "inventory_name": "CAUSEWAY N. B. @ LAKE PONTCHARTRAIN",
+        "inventory_location": "CAUSEWAY - NORTH BOUND",
+        "inventory_lat": 30.01832,
+        "inventory_lon": -90.15446,
+        "carried_features": [
+          {
+            "name": "CSWY BRIDGE N. B.",
+            "route_id": "051902419401191010"
+          }
+        ],
+        "nearest_representative_point": "Metairie, LA (Jefferson)",
+        "distance_km": 3.8
+      }
+    ]
+  },
+  "MS": {
+    "source": "https://www.fhwa.dot.gov/bridge/nbi/2026/GeoJSON/MS26.geojson",
+    "sha256": "a7d1a0ae93c9a251c417b36e12fbd996bd61449f63775dcd1e52ae51f7f2ec5d",
+    "inventory_count": 16672,
+    "candidates": [
+      {
+        "inventory_id": "11000100300654A",
+        "candidate": "I-10 near Pascagoula River, Jackson County",
+        "inventory_name": null,
+        "inventory_location": "4.4 MI W  SR 613",
+        "inventory_lat": 30.438547,
+        "inventory_lon": -88.550308,
+        "carried_features": [
+          {
+            "name": "I 10",
+            "route_id": "10S1"
+          }
+        ],
+        "nearest_representative_point": "Pascagoula, MS (Jackson)",
+        "distance_km": 8.1
+      },
+      {
+        "inventory_id": "11000100300654B",
+        "candidate": "I-10 near Pascagoula River, Jackson County",
+        "inventory_name": null,
+        "inventory_location": "4.4 MI W SR 613",
+        "inventory_lat": 30.437575,
+        "inventory_lon": -88.616678,
+        "carried_features": [
+          {
+            "name": "I 10",
+            "route_id": "10P1"
+          }
+        ],
+        "nearest_representative_point": "Pascagoula, MS (Jackson)",
+        "distance_km": 9.9
+      },
+      {
+        "inventory_id": "210009002301900",
+        "candidate": "US 90 Bay St. Louis crossing",
+        "inventory_name": null,
+        "inventory_location": "HANCOCK/HARRISON CL",
+        "inventory_lat": 30.319294,
+        "inventory_lon": -89.322508,
+        "carried_features": [
+          {
+            "name": "US 90",
+            "route_id": "90P1"
+          }
+        ],
+        "nearest_representative_point": "Bay St. Louis, MS (Hancock)",
+        "distance_km": 1.4
+      },
+      {
+        "inventory_id": "21000900240494A",
+        "candidate": "US 90 Biloxi Bay crossing",
+        "inventory_name": null,
+        "inventory_location": "HARRISON/JACKSON CL",
+        "inventory_lat": 30.411092,
+        "inventory_lon": -88.841058,
+        "carried_features": [
+          {
+            "name": "US 90",
+            "route_id": "90S1"
+          }
+        ],
+        "nearest_representative_point": "Gulfport, MS (Harrison)",
+        "distance_km": 24.6
+      },
+      {
+        "inventory_id": "21000900240494B",
+        "candidate": "US 90 Biloxi Bay crossing",
+        "inventory_name": null,
+        "inventory_location": "HARRISON/JACKSON CL",
+        "inventory_lat": 30.392439,
+        "inventory_lon": -88.858436,
+        "carried_features": [
+          {
+            "name": "US 90",
+            "route_id": "90P1"
+          }
+        ],
+        "nearest_representative_point": "Gulfport, MS (Harrison)",
+        "distance_km": 22.7
+      }
+    ]
+  }
+}

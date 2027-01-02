@@ -2,6 +2,8 @@ import { validPublication } from './publication.mjs';
 import { formatTime, formatInterval, forecastStatus, defaultForecastHour, icingSignals, icingSignal, precipitationEvidence } from './time.mjs';
 import { toInches, formatInches } from './depth.mjs';
 import { summarizePeriod } from './period.mjs';
+import { addGeographicReferences } from './geography.mjs';
+import { thermalEvidence, thermalBand, thermalBands, regionalRows, phaseLabel, chartIndex } from './overview.mjs';
 
 const $ = id => document.getElementById(id);
 const show = (value, precision = 0) => Number.isFinite(value) ? value.toFixed(precision) : '—';
@@ -15,7 +17,12 @@ let manualHour = false;
 let refreshFailed = false;
 let selected = 0;
 let surface = 'bridge';
-let mapMode = 'hourly';
+let mapMode = 'period';
+let mapLayer = 'icing';
+let chartLength = 72;
+let chartDraws = [];
+let chartHover = null;
+let timelineSort = 'onset', timelineFilter = 'all';
 let periodHours = 24;
 let periodStartIndex = 0;
 let forecastState = 'unavailable';
@@ -43,9 +50,14 @@ function setupMap() {
     const container = dark.getContainer();
     if (container) container.style.filter = 'invert(100%) hue-rotate(180deg) brightness(90%) contrast(90%)';
   });
-  L.control.layers({'Light map': light, 'Dark map': dark}).addTo(map);
+  const references = addGeographicReferences(map);
+  L.control.layers({'Light map': light, 'Dark map': dark}, {
+    'Interstates (reference)': references.interstates,
+    'Bridge names (reference only)': references.crossings,
+  }).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
   new ResizeObserver(() => map.invalidateSize({debounceMoveend: true})).observe($('map'));
+  map.on('zoomend', () => { if (forecast) drawMarkers(); });
 }
 
 function fitMap() {
@@ -67,8 +79,10 @@ function updateModeControls() {
   const period = mapMode === 'period';
   $('hour-controls').hidden = period;
   $('period-length-label').hidden = !period;
+  $('map-layer-label').hidden = !period;
+  $('map-layer').value = mapLayer;
   $('period-range').hidden = !period;
-  $('forecast-heading').textContent = period ? 'Regional forecast-period map' : 'Hourly point forecasts';
+  $('forecast-heading').textContent = period ? (mapLayer === 'temperature' ? 'Minimum estimated surface temperature' : 'Regional forecast-period map') : 'Hourly point forecasts';
   $('summary-heading').textContent = period ? 'Regional period coverage' : 'Modeled mechanisms this hour';
   $('map-mode').value = mapMode;
   $('period-length').value = String(periodHours);
@@ -94,6 +108,18 @@ function updatePeriodRange() {
 function drawLegend() {
   const legend = $('legend');
   legend.replaceChildren();
+  if (mapMode === 'period' && mapLayer === 'temperature') {
+    for (const band of thermalBands) {
+      const item = element('li',undefined,legend);
+      const marker = element('span','',item);
+      marker.className = 'legend-marker';
+      marker.style.backgroundColor=band.color;
+      item.append(band.label);
+    }
+    element('li','? · Icing state unresolved / partial · + positive icing sample · H expired',legend);
+    element('li','Thermal estimates only (minimum of in-period hourly endpoints; boundary excluded), not road safety or icing classification. ? may accompany a warm estimate.',legend);
+    return;
+  }
   if (mapMode === 'period') {
     for (const [symbol, label, color] of [
       ['+', 'Positive modeled icing signal in period', '#81c5dd'],
@@ -135,7 +161,7 @@ function updateClock() {
     changed = true;
   }
   if (status !== 'expired') periodStartIndex = current;
-  if (changed || (mapMode === 'period' && (periodMoved || statusChanged))) render();
+  if (changed || periodMoved || statusChanged) render();
   const row = forecast.points[selected].hours[hour];
   setValidInterval(formatInterval(row.interval_start, row.state_time));
   updatePeriodRange();
@@ -208,13 +234,40 @@ function periodMarker(point, summary, selectedPoint) {
   return {node, title: `${point.name} · ${status}${range}${coverage}${boundary}${minimum}${snow}${snowUnknown}${mechanism}${onset}${ending}${episodeCount}`};
 }
 
+function thermalMarker(point, summary, selectedPoint) {
+  if (summary.classification === 'expired') return periodMarker(point,summary,selectedPoint);
+  const thermal = thermalEvidence(point, surface, summary.startIndex, summary.periodHours);
+  const band = thermalBand(thermal.minimumC);
+  const temp = thermal.minimumC === null ? '—' : show(fahrenheit(thermal.minimumC), 0);
+  const node = element('span',temp);
+  node.className = `marker thermal-marker ${selectedPoint ? 'selected' : ''}`;
+  node.dataset.icing = summary.classification;
+  node.style.backgroundColor = band.color;
+  node.style.color = band.ink;
+  node.style.height = '25px';
+  node.style.width = '30px';
+  if (summary.anyPositive) {
+    element('span','+',node).className='thermal-positive-badge';
+  }
+  if (summary.unknownHours || summary.boundaryUnknown || !summary.complete || thermal.missingHours) {
+    element('span','?',node).className='period-unknown-badge';
+  }
+  if (summary.snowUnassessedHours) element('span','S',node).className='snow-badge';
+  if (summary.snowUnknownHours) element('span','U',node).className='period-snow-unknown-badge';
+  const minText = thermal.minimumC === null ? 'Unavailable' : show(fahrenheit(thermal.minimumC),1)+' °F';
+  const status = summary.anyPositive ? 'Positive modeled icing sample' : summary.classification === 'none'
+    ? 'No modeled icing signal in fully known period' : 'Unknown or incomplete icing state';
+  return {node,title:`${point.name} · Minimum estimated ${surface} temperature at in-period hourly endpoints: ${minText} · ${thermal.knownHours}/${summary.periodHours} temperatures available · ${band.label} · ${status} · ${summary.unknownHours} icing hours unresolved · thermal estimates are not pavement observations or an all-clear`};
+}
+
+const anchorNames = new Set(['Baton Rouge','McComb','Hammond','New Orleans','Gulfport','Houma','Bogalusa','Slidell','Pascagoula','New Roads']);
 function drawMarkers() {
   if (!markerLayer) return;
   markerLayer.clearLayers();
   forecast.points.forEach((point, index) => {
     let node, title;
     if (mapMode === 'period') {
-      ({node, title} = periodMarker(point, periodFor(point), index === selected));
+      ({node, title} = (mapLayer === 'temperature' ? thermalMarker : periodMarker)(point, periodFor(point), index === selected));
     } else {
       const risk = point.hours[hour][surface];
       const signal = icingSignal(risk);
@@ -226,10 +279,16 @@ function drawMarkers() {
       if (snow) element('span', 'S', node).className = 'snow-badge';
       title = `${point.name} · ${signal.label}${risk.confidence === 'Low' ? ' · Low confidence' : ''}${snow ? ' · Snow hazard unassessed' : ''}`;
     }
-    L.marker([point.lat, point.lon], {
-      icon: L.divIcon({html: node, className: '', iconSize: [25, 25], iconAnchor: [12, 12]}),
+    const marker = L.marker([point.lat, point.lon], {
+      icon: L.divIcon({html: node, className: '', iconSize: [mapMode === 'period' && mapLayer === 'temperature' ? 30 : 25, 25], iconAnchor: [12, 12]}),
       title, alt: title, zIndexOffset: index === selected ? 1000 : 0,
     }).addTo(markerLayer).on('click', () => choosePoint(index));
+    const anchor = point.name.split(',')[0];
+    // Recognizable geographic anchors from existing point names, not fictitious
+    // road/deck metadata. On mobile keep the basemap unobstructed at overview zoom.
+    if (anchorNames.has(anchor) && map.getZoom() >= (innerWidth < 600 ? 9 : 8)) {
+      marker.bindTooltip(element('span',anchor), {permanent:true,direction:'top',offset:[0,-12],className:'map-anchor',opacity:1});
+    }
   });
 }
 
@@ -250,6 +309,7 @@ function drawHourlyDetails(point, row) {
   for (const [label, value] of [
     ['Estimated surface', show(fahrenheit(risk.pavement_c)) + ' °F'], ['Forecast air', show(fahrenheit(row.air_c)) + ' °F'],
     ['Forecast dewpoint', show(fahrenheit(row.dew_c)) + ' °F'], ['Hourly QPF', depthWithUnit(row.qpf_mm, 2)],
+    ['Forecast precipitation phase', phaseLabel(row)],
     ['Liquid film (modeled)', depthWithUnit(risk.liquid_mm)], ['Total modeled frozen water', depthWithUnit(risk.ice_mm)],
     ['Snow water equivalent', depthWithUnit(risk.snow_swe_mm)], ['Confidence', risk.confidence],
   ]) {
@@ -370,6 +430,10 @@ function drawPeriodDetails(point) {
   values.className = 'key-value';
   element('dt', 'Minimum estimated surface temperature', values);
   element('dd', minimum, values);
+  const thermal = thermalEvidence(point,surface,summary.startIndex,summary.periodHours);
+  if (thermal.unknownIceWarmHours || thermal.unknownIceColdHours || thermal.unknownIceNoTempHours) {
+    element('p',`Within available rows with unresolved ice index, estimated surface temperature is above freezing in ${thermal.unknownIceWarmHours}, at or below freezing in ${thermal.unknownIceColdHours}, and unavailable in ${thermal.unknownIceNoTempHours}.${thermal.unavailableRows ? " "+thermal.unavailableRows+" requested hourly rows unavailable." : ""} Thermal estimates do not resolve unknown moisture/ice history.`,parent).className='muted';
+  }
   if (summary.snowUnassessedHours) {
     element('p', `Modeled snow present in ${summary.snowUnassessedHours} hours · snow and compacted-snow hazards remain unassessed.`, parent)
       .className = 'snow-notice';
@@ -433,29 +497,54 @@ function drawDetails(point, row) {
 }
 
 function drawSummary() {
+  $('summary-cards').replaceChildren();
+  $('quick-summary').textContent='';
+  $('unknown-list').replaceChildren();
+  $('unknown-details').hidden = true;
+  $('thermal-evidence').textContent = '';
   if (mapMode === 'period') {
     const summaries = forecast.points.map(point => periodFor(point));
     const positives = summaries.filter(summary => summary.anyPositive);
     const positiveIncomplete = positives.filter(summary => summary.unknownHours || summary.boundaryUnknown || !summary.complete).length;
     const none = summaries.filter(summary => summary.classification === 'none').length;
-    const unknown = summaries.filter(summary => summary.classification === 'unknown').length;
-    const incomplete = summaries.filter(summary => summary.classification === 'incomplete-period').length;
+    const unresolved = summaries.filter(summary => !summary.anyPositive && ['unknown','incomplete-period'].includes(summary.classification)).length;
     const snow = summaries.filter(summary => summary.snowUnassessedHours).length;
     const snowUnknown = summaries.filter(summary => summary.snowUnknownHours).length;
+    $('elevated').replaceChildren();
     if (summaries.some(summary => summary.classification === 'expired')) {
       $('summary').textContent = 'Expired forecast · historical period only · no future regional guidance';
-    } else {
-      $('summary').textContent = `${positives.length} with positive modeled signal${positiveIncomplete ? ` (${positiveIncomplete} also incomplete)` : ''} · ${none} with no modeled signal in complete periods · ${unknown} unknown conditions · ${incomplete} incomplete period data · ${snow} with snow hazards unassessed · ${snowUnknown} with unknown snow status`;
+      $('quick-summary').textContent='No future guidance';
+      return;
     }
-    $('elevated').replaceChildren();
-    summaries.forEach((summary, i) => {
-      if (!summary.anyPositive && summary.classification !== 'unknown' && summary.classification !== 'incomplete-period' && !summary.snowUnassessedHours && !summary.snowUnknownHours) return;
-      const item = element('li', undefined, $('elevated'));
-      const label = summary.anyPositive ? (summary.carryIn ? 'Positive modeled signal at period start' : 'Positive modeled signal') :
-        summary.classification === 'incomplete-period' ? 'Incomplete period' : summary.classification === 'unknown' ? 'Unknown conditions' : 'No modeled ice signal';
-      element('button', `${forecast.points[i].name} · ${label}${summary.snowUnassessedHours ? ' · Snow unassessed' : ''}${summary.snowUnknownHours ? ' · Snow status unknown' : ''}`, item)
-        .onclick = () => choosePoint(i);
+    for (const [count,label,style] of [[positives.length,'Positive signal','positive'],[none,'No signal in known period',''],[unresolved,'Unknown / incomplete','uncertain']]) {
+      const card = element('div',undefined,$('summary-cards'));
+      card.className = 'summary-card ' + style;
+      element('strong',count,card);
+      element('small',label,card);
+    }
+    $('quick-summary').textContent=`${positives.length} positive · ${none} no signal · ${unresolved} unresolved locations`;
+    const first = positives.flatMap(summary => summary.episodes).sort((a,b)=>Date.parse(a.firstVisible)-Date.parse(b.firstVisible))[0];
+    $('summary').textContent = (first ? (first.carryIn ? 'Positive sample at period boundary.' : 'Earliest positive sample by '+formatTime(first.firstVisible)+'.') :
+      'No positive modeled signal resolved. Not an all-clear.') + ` ${positiveIncomplete ? positiveIncomplete+' positive locations also have gaps. ' : ''}${snow} snow unassessed · ${snowUnknown} snow status unknown.`;
+    const thermals = forecast.points.map(point=>thermalEvidence(point,surface,periodStartIndex,periodHours));
+    const sum = key=>thermals.reduce((total,value)=>total+value[key],0);
+    const minima=thermals.map(value=>value.minimumC).filter(Number.isFinite);
+    const minText=minima.length ? `Lowest available hourly endpoint estimate ${show(fahrenheit(Math.min(...minima)),1)} °F. ` : '';
+    $('thermal-evidence').textContent=minText+`Of available rows with unresolved icing state: ${sum('unknownIceWarmHours')} temperature estimates >32°F, ${sum('unknownIceColdHours')} ≤32°F, ${sum('unknownIceNoTempHours')} unavailable. ${sum('unavailableRows')} requested hourly rows absent. Thermal evidence does not resolve missing moisture history.`;
+    summaries.forEach((summary,i)=>{
+      const snowConcern=summary.snowUnassessedHours || summary.snowUnknownHours;
+      const gap=summary.unknownHours || summary.boundaryUnknown || !summary.complete;
+      if (!summary.anyPositive && !snowConcern && !gap) return;
+      const parent=summary.anyPositive || snowConcern ? $('elevated') : $('unknown-list');
+      const item=element('li',undefined,parent);
+      const label=summary.anyPositive ? (summary.carryIn ? 'Positive modeled signal at period start' : 'Positive modeled signal') :
+        gap ? 'Unknown / incomplete' : 'No modeled ice signal';
+      element('button',`${forecast.points[i].name} · ${label}${snowConcern ? summary.snowUnassessedHours ? ' · Snow unassessed' : ' · Snow status unknown' : ''}`,item)
+        .onclick=()=>choosePoint(i);
     });
+    const collapsed=$('unknown-list').children.length;
+    $('unknown-details').hidden=!collapsed;
+    $('unknown-heading').textContent=`Show ${collapsed} other unresolved locations`;
     return;
   }
   const points = forecast.points.map((point, i) => ({point, i, risk: point.hours[hour][surface]}));
@@ -463,6 +552,7 @@ function drawSummary() {
   const count = key => signals.filter(({risk}) => icingSignal(risk) === icingSignals[key]).length;
   const unknown = points.filter(({risk}) => icingSignal(risk) === icingSignals.unknown).length;
   const snow = points.filter(({risk}) => risk.snow_status === 'unassessed');
+  $('quick-summary').textContent=`${signals.length} positive · ${unknown} unknown · ${snow.length} snow unassessed`;
   $('summary').textContent = `${count('refreeze')} refreezing · ${count('active')} active icing${count('unspecified') ? ' · ' + count('unspecified') + ' unclassified' : ''} · ${unknown} unknown · ${snow.length} unassessed snow`;
   $('elevated').replaceChildren();
   const listed = [...signals, ...snow.filter(entry => !signals.includes(entry))];
@@ -474,71 +564,234 @@ function drawSummary() {
   }
 }
 
-function plot(canvas, series, min, max, formatTick = value => Number(value.toPrecision(3))) {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  if (!width || !height) return;
-  canvas.width = width * devicePixelRatio;
-  canvas.height = height * devicePixelRatio;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(devicePixelRatio, devicePixelRatio);
-  const left = 34, right = width - 8, bottom = height - 24, top = 12;
-  const x = i => left + i * (right - left) / 71;
-  const y = value => bottom - (value - min) * (bottom - top) / (max - min);
-  ctx.font = '11px system-ui';
-  ctx.fillStyle = '#405c70';
-  for (const value of [min, (min + max) / 2, max]) {
-    ctx.strokeStyle = '#d5e0e7';
-    ctx.beginPath(); ctx.moveTo(left, y(value)); ctx.lineTo(right, y(value)); ctx.stroke();
-    ctx.fillText(formatTick(value), 0, y(value) + 3);
+function episodeText(episode) {
+  const start = episode.carryIn ? 'Positive at boundary' :
+    episode.onsetStatus === 'bracketed' ? 'Onset ' + formatInterval(episode.onsetAfter,episode.onsetBy) :
+      'Onset censored; first sample '+formatTime(episode.onsetBy);
+  const ending = episode.endingStatus === 'bracketed' ? 'Return to zero '+formatInterval(episode.lastVisible,episode.endingBy) :
+    episode.endingStatus === 'after_period' ? 'Return to zero after period '+formatTime(episode.endingBy) :
+      'End '+({gap:'censored by gap',gap_after_period:'censored by later gap',horizon:'censored at horizon',
+        incomplete_tail:'unknown (incomplete tail)',continues_after_period:'outside period'}[episode.endingStatus] || 'unresolved');
+  return `${start} · ${ending} · ${episode.positiveHours} positive samples`;
+}
+const tickTime = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'numeric',day:'numeric',hour:'numeric',timeZoneName:'short'});
+function drawRegionalTimeline() {
+  const table=$('regional-timeline');
+  const scroll=table.parentElement;
+  const offset=scroll.scrollLeft;
+  table.replaceChildren();
+  if (forecastState === 'expired') {
+    $('regional-caption').textContent='Expired · no future regional timeline. Historical hourly samples remain available.';
+    return;
   }
-  for (const i of [0, 24, 48, 71]) ctx.fillText(`+${i + 1}h`, x(i) - 12, bottom + 17);
-  ctx.strokeStyle = '#536c7d';
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath(); ctx.moveTo(x(hour), top); ctx.lineTo(x(hour), bottom); ctx.stroke();
-  ctx.setLineDash([]);
-  for (const [color, values] of series) {
-    ctx.strokeStyle = ctx.fillStyle = color;
-    ctx.lineWidth = 1.8;
-    let previous = null;
-    values.forEach((value, i) => {
-      if (Number.isFinite(value)) {
-        ctx.beginPath();
-        if (previous !== null) {
-          ctx.moveTo(x(i - 1), y(previous)); ctx.lineTo(x(i), y(value)); ctx.stroke();
+  const data=regionalRows(forecast.points,surface,periodStartIndex,periodHours,hour,timelineSort,timelineFilter);
+  const start=forecast.points[0].hours[periodStartIndex]?.interval_start;
+  const end=new Date(Date.parse(start)+periodHours*3600000).toISOString();
+  $('regional-caption').textContent=`${surface === 'bridge'?'Bridges':'Roads'} · ${formatInterval(start,end)} · ${data.length}/${forecast.points.length} locations`;
+  const header=element('thead',undefined,table);
+  const headings=element('tr',undefined,header);
+  const location=element('th','Location / episode timing / coverage',headings);
+  location.className='matrix-location'; location.scope='col';
+  for (let i=0;i<periodHours;i+=6) {
+    const group=element('th',tickTime.format(new Date(Date.parse(start)+(i+1)*3600000)),headings);
+    group.scope='colgroup';group.colSpan=Math.min(6,periodHours-i);
+    group.title='First end-of-hour sample in the next six columns';
+  }
+  const tbody=element('tbody',undefined,table);
+  if (!data.length) {
+    const tr=element('tr',undefined,tbody);
+    const cell=element('td','No locations match this filter. Other locations may have unresolved or snow-related conditions.',tr);
+    cell.colSpan=periodHours+1;
+  }
+  for (const entry of data) {
+    const {point,index,summary,cells}=entry;
+    const tr=element('tr',undefined,tbody);
+    if (index===selected) tr.className='selected';
+    const label=element('th',undefined,tr);
+    label.scope='row'; label.className='matrix-location';
+    const button=element('button',point.name,label);
+    button.type='button';
+    button.onclick=()=>choosePoint(index);
+    element('small',`${summary.knownHours}/${summary.expectedHours} known · ${summary.unknownHours} unknown${summary.boundaryUnknown?' · boundary unknown':''}${summary.snowUnassessedHours?' · snow unassessed':''}${summary.snowUnknownHours?' · snow status unknown':''}`,label);
+    for (const episode of summary.episodes) element('small',episodeText(episode),label);
+    for (const cell of cells) {
+      const td=element('td',undefined,tr);
+      const key=Object.keys(icingSignals).find(key=>icingSignals[key]===cell.signal);
+      const symbol=cell.signal===icingSignals.unknown?'?':cell.signal.symbol;
+      const sample=element('button',symbol,td);
+      sample.className=`timeline-cell cell-${key}${key==='unknown'?' is-gap':''}${cell.absolute===hour?' is-selected-hour':''}`;
+      sample.type='button';
+      sample.dataset.hour=cell.absolute;
+      sample.disabled=!cell.available;
+      const snow=cell.snow==='unassessed'?'S':cell.snow==='unknown'?'U':'';
+      if (snow && cell.available) element('small',snow,sample);
+      const title=cell.available ? `${point.name} · ${formatInterval(cell.intervalStart,cell.stateTime)}: ${cell.signal.label}${snow?' · '+(snow==='S'?'Snow hazard unassessed':'Snow status unknown'):''}` : `${point.name} · Hour unavailable`;
+      sample.title=title;sample.setAttribute('aria-label',title);
+      // One keyboard tab stop per row; arrows move within that row.
+      sample.tabIndex=cell.available && (cell.absolute===Math.max(periodStartIndex,Math.min(hour,periodStartIndex+summary.availableHours-1)))?0:-1;
+      sample.onclick=event=>{
+        inspectHour(cell.absolute,index);
+        if(event.detail===0) {
+          const restored=$('regional-timeline').querySelector('tr.selected .timeline-cell[data-hour="'+cell.absolute+'"]');
+          restored?.focus();
         }
-        ctx.fillRect(x(i) - 1, y(value) - 1, 2, 2);
-      }
-      previous = Number.isFinite(value) ? value : null;
-    });
+      };
+      sample.onkeydown=event=>{
+        if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+        event.preventDefault();event.stopPropagation();
+        const buttons=[...tr.querySelectorAll('.timeline-cell:not(:disabled)')];
+        const pos=buttons.indexOf(sample);
+        const next=event.key==='Home'?buttons[0]:event.key==='End'?buttons.at(-1):buttons[Math.min(buttons.length-1,Math.max(0,pos+(event.key==='ArrowLeft'?-1:1)))];
+        if(next) {sample.tabIndex=-1;next.tabIndex=0;next.focus();}
+      };
+    }
   }
+  scroll.scrollLeft=offset;
 }
 
-function drawPlots(rows) {
-  const colors = ['#1478a5', '#9c411e', '#6245a7'];
-  const series = [
-    ['Temperature (°F)', ['Air', 'Estimated surface'], [rows.map(row => fahrenheit(row.air_c)),
-      rows.map(row => fahrenheit(row[surface].pavement_c))], 32, 32.1],
-    ['Surface water (in)', ['Liquid', 'Total frozen water', 'Snow SWE'], ['liquid_mm', 'ice_mm', 'snow_swe_mm']
-      .map(key => rows.map(row => toInches(row[surface][key]))), 0, toInches(0.1),
-      value => formatInches(value, 3)],
-  ];
-  const parent = $('plots');
-  parent.replaceChildren();
-  for (const [title, labels, values, min, max, formatTick] of series) {
-    const figure = element('figure', undefined, parent);
-    element('figcaption', title, figure);
-    const graph = element('canvas', undefined, figure);
-    graph.setAttribute('aria-label', `${title} chart. Values available in hourly table.`);
-    graph.setAttribute('role', 'img');
-    const key = element('div', undefined, figure);
-    key.className = 'muted';
-    labels.forEach((label, i) => {
-      const labelNode = element('span', (i ? ' · ' : '') + label, key);
-      labelNode.style.color = colors[i];
+function inspectHour(index,pointIndex=selected) {
+  if (!forecast) return;
+  stop();
+  manualHour=true;
+  hour=Math.max(0,Math.min(index,forecast.points[pointIndex].hours.length-1));
+  // Keep the selected sample visible in the charts.
+  if (hour>=chartLength) chartLength=hour<48?48:72;
+  $('chart-length').value=String(chartLength);
+  mapMode='hourly';
+  choosePoint(pointIndex);
+}
+
+function plot(canvas, rows, series, min, max, formatTick, {freezing=false, precipitation=false}={}) {
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  if (!width || !height) return;
+  const left=55,right=width-16,top=16,bottom=height-(precipitation?48:32);
+  canvas.width=width*devicePixelRatio;canvas.height=height*devicePixelRatio;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(devicePixelRatio,devicePixelRatio);
+  const x=i=>left+i*(right-left)/(rows.length-1);
+  const y=value=>bottom-(value-min)*(bottom-top)/(max-min);
+  const dx=(right-left)/(rows.length-1);
+  ctx.font='11px system-ui';ctx.textAlign='right';
+  // Hatched endpoint bins are uncertainty markers, not an assertion of
+  // conditions throughout the interval.
+  rows.forEach((row,i)=>{
+    if (icingSignal(row[surface])!==icingSignals.unknown) return;
+    const lo=Math.max(left,x(i)-dx/2),hi=Math.min(right,x(i)+dx/2);
+    ctx.save();ctx.beginPath();ctx.rect(lo,top,hi-lo,bottom-top);ctx.clip();
+    ctx.fillStyle='#eeeaf3';ctx.fillRect(lo,top,hi-lo,bottom-top);
+    ctx.strokeStyle='#d1c8dd';ctx.lineWidth=1;
+    for(let k=lo-(bottom-top);k<hi;k+=7) {ctx.beginPath();ctx.moveTo(k,bottom);ctx.lineTo(k+(bottom-top),top);ctx.stroke();}
+    ctx.restore();
+  });
+  let ticks=[min,(min+max)/2,max];
+  if (freezing && min <= 32 && max >= 32) {
+    ticks=ticks.filter(value=>Math.abs(y(value)-y(32))>14);
+    ticks.push(32);
+  }
+  for (const value of [...new Set(ticks)].sort((a,b)=>a-b)) {
+    const freeze=freezing&&value===32;
+    ctx.strokeStyle=freeze?'#344b5a':'#d5e0e7';ctx.lineWidth=freeze?2:1;
+    ctx.setLineDash(freeze?[6,4]:[]);
+    ctx.beginPath();ctx.moveTo(left,y(value));ctx.lineTo(right,y(value));ctx.stroke();
+    ctx.fillStyle='#405c70';ctx.fillText(freeze?'32°F':formatTick(value),left-5,y(value)+3);
+  }
+  ctx.setLineDash([]);
+  // Separate QPF strip in the water plot, scaled to maximum available
+  // hourly QPF and explicitly labeled as a separate scale.
+  if (precipitation) {
+    const stripTop=bottom+4,stripBottom=bottom+20;
+    const qmax=Math.max(0,...rows.map(row=>row.qpf_mm).filter(Number.isFinite));
+    for(let i=0;i<rows.length;i++) {
+      const row=rows[i], lo=Math.max(left,x(i)-dx/2),hi=Math.min(right,x(i)+dx/2);
+      if (!Number.isFinite(row.qpf_mm)) {ctx.fillStyle='#b6b0c8';ctx.fillRect(lo,stripTop,hi-lo,stripBottom-stripTop);}
+      else if(row.qpf_mm>0) {
+        const colors={rain:'#2d8d77',snow:'#5b9bc6',freezing_rain:'#ab6a9b',freezing_drizzle:'#ab6a9b',sleet:'#6b5594'};
+        ctx.fillStyle=colors[row.phase]||'#aa8547';
+        const h=Math.max(2,(stripBottom-stripTop)*row.qpf_mm/qmax);
+        ctx.fillRect(lo,stripBottom-h,Math.max(1,hi-lo-1),h);
+      }
+    }
+    ctx.fillStyle='#405c70';ctx.fillText('QPF',left-5,stripBottom-2);
+  }
+  for(const [color,values] of series) {
+    ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2;
+    let previous=null;
+    values.forEach((value,i)=>{
+      if(Number.isFinite(value)){
+        if(previous!==null){ctx.beginPath();ctx.moveTo(x(i-1),y(previous));ctx.lineTo(x(i),y(value));ctx.stroke();}
+        ctx.fillRect(x(i)-1,y(value)-1,2,2);
+      }
+      previous=Number.isFinite(value)?value:null;
     });
-    const finite = values.flat().filter(Number.isFinite);
-    plot(graph, values.map((data, i) => [colors[i], data]), Math.min(min, ...finite), Math.max(max, ...finite), formatTick);
+  }
+  const tickCount=width<450?3:5;
+  ctx.fillStyle='#405c70';ctx.textAlign='center';
+  for(let j=0;j<tickCount;j++) {
+    const i=Math.round(j*(rows.length-1)/(tickCount-1));
+    const label=tickTime.format(new Date(rows[i].state_time));
+    const xpos=Math.min(width-ctx.measureText(label).width/2-2,Math.max(ctx.measureText(label).width/2+2,x(i)));
+    ctx.fillText(label,xpos,height-8);
+  }
+  const selectedIndex=chartHover??hour;
+  if(selectedIndex<rows.length) {
+    ctx.strokeStyle='#102b3e';ctx.lineWidth=1.5;ctx.setLineDash([4,3]);
+    ctx.beginPath();ctx.moveTo(x(selectedIndex),top);ctx.lineTo(x(selectedIndex),precipitation?bottom+20:bottom);ctx.stroke();ctx.setLineDash([]);
+  }
+  canvas.dataset.left=left;canvas.dataset.right=right;
+}
+
+function chartReadout(index) {
+  const row=forecast.points[selected].hours[index];
+  if(!row) return;
+  const selectedRisk=row[surface];
+  const labels=`${formatTime(row.state_time)} · Air ${show(fahrenheit(row.air_c),1)}°F · Bridge ${show(fahrenheit(row.bridge.pavement_c),1)}°F · Road ${show(fahrenheit(row.road.pavement_c),1)}°F · ${phaseLabel(row)} · ${icingSignal(selectedRisk).label}`;
+  $('chart-readout').textContent=labels;
+}
+function drawPlots(allRows) {
+  const rows=allRows.slice(0,chartLength);
+  const colors=['#526d85','#126f9b','#9c411e'];
+  const surfaceRows=rows.map(row=>row[surface]);
+  const series=[
+    {title:'Temperature (°F)',labels:['Air','Bridge','Road'],values:[rows.map(row=>fahrenheit(row.air_c)),rows.map(row=>fahrenheit(row.bridge.pavement_c)),rows.map(row=>fahrenheit(row.road.pavement_c))],min:32,max:32,formatTick:value=>show(value,1),options:{freezing:true}},
+    {title:'Surface water (in)',labels:['Liquid','Frozen water','Snow SWE'],values:['liquid_mm','ice_mm','snow_swe_mm'].map(key=>surfaceRows.map(risk=>icingSignal(risk)===icingSignals.unknown?null:toInches(risk[key]))),min:0,max:toInches(.1),formatTick:value=>formatInches(value,3),options:{precipitation:true}},
+  ];
+  const parent=$('plots');
+  parent.replaceChildren();
+  chartHover=null;chartDraws=[];
+  $('chart-hour').max=String(rows.length-1);
+  $('chart-hour').value=String(Math.min(rows.length-1,hour));
+  $('chart-hour').setAttribute('aria-valuetext',formatTime(rows[Math.min(rows.length-1,hour)].state_time));
+  if(hour<rows.length) chartReadout(hour);
+  else $('chart-readout').textContent='Selected hour is outside chart range. Expand chart length to inspect it.';
+  for(const item of series) {
+    const {title,labels,values,min,max,formatTick,options}=item;
+    const figure=element('figure',undefined,parent);
+    element('figcaption',title,figure);
+    const graph=element('canvas',undefined,figure);
+    graph.setAttribute('aria-label',`${title} chart. Use the inspect-hour slider; values are available in the hourly table.`);
+    graph.setAttribute('role','img');
+    const legend=element('div',undefined,figure);legend.className='muted';
+    labels.forEach((label,i)=>{const span=element('span',(i?' · ':'')+label,legend);span.style.color=colors[i];});
+    if(options.precipitation) element('div','QPF strip: green rain · blue snow · purple freezing rain/drizzle or sleet · ochre unresolved · gray missing',legend);
+    const finite=values.flat().filter(Number.isFinite);
+    let lower=Math.min(min,...finite),upper=Math.max(max,...finite);
+    if (options.freezing) {lower=Math.floor(lower);upper=Math.ceil(upper);if(lower===upper){lower--;upper++;}}
+    const draw=()=>plot(graph,rows,values.map((data,i)=>[colors[i],data]),lower,upper,formatTick,options);
+    chartDraws.push(draw);
+    draw();
+    const indexAt=event=>chartIndex(event.clientX-graph.getBoundingClientRect().left,Number(graph.dataset.left),Number(graph.dataset.right),rows.length);
+    graph.addEventListener('pointermove',event=>{
+      if(event.pointerType==='touch') return;
+      const index=indexAt(event);
+      if(index===chartHover) return;
+      chartHover=index;chartReadout(index);chartDraws.forEach(fn=>fn());
+    });
+    graph.addEventListener('pointerleave',()=>{
+      chartHover=null;if(hour<rows.length)chartReadout(hour);
+      else $('chart-readout').textContent='Selected hour is outside chart range.';
+      chartDraws.forEach(fn=>fn());
+    });
+    graph.addEventListener('click',event=>inspectHour(indexAt(event)));
   }
 }
 
@@ -566,11 +819,12 @@ function render() {
   $('hour').value = hour;
   $('hour').setAttribute('aria-valuetext', interval);
   $('lead').textContent = `+${hour + 1} h`;
-  $('series-caption').textContent = `${point.name} · ${surface === 'bridge' ? 'Bridge' : 'Road'} · End-of-hour samples starting ${formatTime(point.hours[0].state_time)}`;
+  $('series-caption').textContent = `${point.name} · ${surface === 'bridge' ? 'Bridge' : 'Road'} water quantities and icing uncertainty · ${chartLength} hours from issue · End-of-hour samples starting ${formatTime(point.hours[0].state_time)}`;
   drawMarkers();
   drawDetails(point, row);
   drawSummary();
   drawLegend();
+  drawRegionalTimeline();
   drawPlots(point.hours);
 }
 
@@ -603,6 +857,11 @@ $('map-mode').onchange = event => {
   render();
 };
 $('period-length').onchange = event => { periodHours = Number(event.target.value); render(); };
+$('map-layer').onchange=event=>{mapLayer=event.target.value;render();};
+$('timeline-filter').onchange=event=>{timelineFilter=event.target.value;drawRegionalTimeline();};
+$('timeline-sort').onchange=event=>{timelineSort=event.target.value;drawRegionalTimeline();};
+$('chart-length').onchange=event=>{chartLength=Number(event.target.value);render();};
+$('chart-hour').oninput=event=>inspectHour(Number(event.target.value));
 $('previous').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 $('fit').onclick = fitMap;
@@ -650,7 +909,7 @@ async function refresh() {
     periodStartIndex = forecastStatus(candidate, Date.now()) === 'expired'
       ? periodStartIndex : defaultForecastHour(candidate, Date.now());
     $('table').hidden = false;
-    for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point', 'map-mode', 'period-length']) $(name).disabled = false;
+    for (const name of ['surface', 'hour', 'play', 'next', 'previous', 'point', 'map-mode', 'period-length', 'map-layer','timeline-filter','timeline-sort','chart-length','chart-hour']) $(name).disabled = false;
     $('point').replaceChildren();
     forecast.points.forEach((point, i) => {
       const option = element('option', point.name, $('point'));

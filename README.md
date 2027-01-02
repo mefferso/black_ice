@@ -16,7 +16,7 @@ cp runtime/forecast.json site/forecast.json
 python -m http.server 3000 --directory site
 ```
 
-Open `http://localhost:3000/`. The static site and machine-readable `forecast.json` can be served from any base path. A failed update leaves the previous file available, with a stale status once a newly issued forecast is older than seven hours and an expired status after the forecast period. A stale load opens the current interval while valid. The app checks for a newer cycle every five minutes.
+Open `http://localhost:3000/`. The static site and machine-readable `forecast.json` can be served from any base path. A failed update leaves the previous file available, with a stale status once a newly issued forecast is older than seven hours and an expired status after the forecast period. A stale load opens the current interval while valid. The app checks for a newer cycle every five minutes. The default regional 24-hour outlook distinguishes modeled icing signals, unknown conditions, snow concerns and independently available minimum estimated pavement temperatures. The regional timing matrix and location charts retain hourly Central Time endpoints; interstate and bridge references are geographic context only.
 
 ## GitHub Actions and Pages
 
@@ -28,6 +28,8 @@ The original Apps Script files are in [legacy](legacy). They are executable fixt
 - [Data inventory](docs/data-sources.md)
 - [Scientific QA remediation and January 2025 comparison](docs/qa-remediation.md)
 - [Pavement observation feasibility](docs/pavement-observations.md)
+- [Experimental forcing feasibility](docs/forcing-uncertainty-feasibility.md) (research only)
+- [Transportation inventory and reference layers](research/transportation/README.md)
 - [Initial v4 validation record](docs/validation.md)
 
 ## Development and project continuity

@@ -1,6 +1,6 @@
 # Black Ice — development roadmap
 
-**Status as of 2027-01-01 UTC:** Phase 0 merged; Phase 1 experimental release deployed; operational monitoring continues. This is the canonical priority and dependency index, not an instruction to implement everything at once. [Open issues](https://github.com/mefferso/black_ice/issues) record live status; inspect them before assigning work. Update this document when scope or phase decisions change, and update [handoff](docs/handoff.md) at every meaningful transition.
+**Status as of 2027-01-02 UTC:** Phase 0 merged; Phase 1 experimental release deployed; operational monitoring continues. This is the canonical priority and dependency index, not an instruction to implement everything at once. [Open issues](https://github.com/mefferso/black_ice/issues) record live status; inspect them before assigning work. Update this document when scope or phase decisions change, and update [handoff](docs/handoff.md) at every meaningful transition.
 
 **Objective:** Improve reliable, scientifically defensible, operationally useful timing guidance for precipitation-derived bridge/road icing across WFO LIX. The product is experimental, not a calibrated probability, traction or safety forecast.
 
@@ -11,7 +11,7 @@
 ## Phases and work items
 
 ### Phase 1 — Operational and scientific integrity · [tracker #34](https://github.com/mefferso/black_ice/issues/34)
-**Experimental release deployed.** Dom accepted the final candidate and the owner authorized deployment. The [operational release record](docs/phase-1-experimental-release.md) covers live Pages verification, archive integrity and the read-only cadence report. Tracker #34 and issue #14 remain open for six-hour cadence and live recovery evidence. Owner changed the target Jan. 2 from hourly publication to every six hours; external scheduler/shadow #59 and draft PR #60 are paused (do not merge or close #60). Target 00:23/06:23/12:23/18:23 UTC, >7h stale warning, ≥8h recovery under existing guards, subject to independent review and separate deployment approval.
+**Experimental release deployed.** Dom accepted the final candidate and the owner authorized deployment. The [operational release record](docs/phase-1-experimental-release.md) covers live Pages verification, archive integrity and the read-only cadence report. Tracker #34 and issue #14 remain open for six-hour cadence and live recovery evidence. Owner changed the target Jan. 2 from hourly publication to every six hours; external scheduler/shadow #59 and draft PR #60 are paused (do not merge or close #60). Target 00:23/06:23/12:23/18:23 UTC, >7h stale warning, ≥8h recovery under existing guards, merged in [PR #62](https://github.com/mefferso/black_ice/pull/62) at e13e755 and verified live on Jan. 2. Sustained reliability remains unverified.
 
 | ID | Issue | Work item |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Pre-release acceptance and initial production verification are complete. Subsequ
 Gate: Verified observation access (or explicit local limitations), preregistered protocol, baseline and independent holdout results or documented feasibility stop; no unsupported validation claims.
 
 ### Phase 3 — Enhanced meteorological forcing · [tracker #36](https://github.com/mefferso/black_ice/issues/36)
-**Deferred pending previous gate and owner direction.**
+**Owner authorized focused research-only feasibility work on Jan. 2; production promotion remains blocked by the Phase 2 validation gate.** Preserve the NDFD backbone and existing production model; document source clocks, bounded diagnostics and synthetic sensitivities without interpreting them as skill.
 
 | ID | Issue | Work item |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Gate: Verified observation access (or explicit local limitations), preregistered
 Gate: Compare changes individually against frozen baseline and held-out observations, establish availability, preserve fallback, promote only improvements.
 
 ### Phase 4 — Operational forecast interface · [tracker #37](https://github.com/mefferso/black_ice/issues/37)
-**Owner-authorized UI-only work is active for #27 while Phase 2 observation acquisition is paused.** #20 and #21 remain open; #22 and Phase 3 remain blocked. Draft [#56](https://github.com/mefferso/black_ice/pull/56) has targeted remediation for independent QA blockers #57 (boundary carry-in) and #58 (shared precipitation-only display classification), independently accepted at `c31daa2`. Draft #61 received a conditional pass at `5c49c54` pending reconciliation with #56. The combined candidate is pending Codex review and separate owner merge/deployment approval. UI work does not change model physics, forcing, forecast locations or published schema. #28–#30 are outside the authorization and remain untouched.
+**#27 is deployed in [PR #62](https://github.com/mefferso/black_ice/pull/62) (e13e755).** #57 and #58 passed targeted independent acceptance and production verification. The owner subsequently authorized the Jan. 2 fresh-review improvements and publication: #28/#29 operational display changes and #30 inventory-only transportation research. #20 and #21 remain open; #22 and production forcing changes remain blocked. UI work does not change model physics, forcing, forecast locations or published schema. New sites require representativeness and sensor evidence.
 
 | ID | Issue | Work item |
 | --- | --- | --- |

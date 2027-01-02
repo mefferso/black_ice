@@ -18,16 +18,20 @@
       <section class="map-panel" aria-labelledby="forecast-heading">
         <div class="panel-header">
           <div>
-            <h2 id="forecast-heading">Hourly point forecasts</h2>
+            <h2 id="forecast-heading">Regional forecast-period map</h2>
             <p id="valid">Forecast unavailable</p>
             <p id="notice" role="status">Loading forecast…</p>
+            <p id="quick-summary" aria-live="polite"></p>
           </div>
           <div class="map-settings">
             <label for="map-mode">Map mode
               <select id="map-mode" disabled>
                 <option value="hourly">Hourly</option>
-                <option value="period">Forecast period</option>
+                <option value="period" selected>Forecast period</option>
               </select>
+            </label>
+            <label id="map-layer-label" for="map-layer">Map layer
+              <select id="map-layer" disabled><option value="icing">Icing signal</option><option value="temperature">Min temp (°F)</option></select>
             </label>
             <label id="period-length-label" for="period-length" hidden>Period length
               <select id="period-length" disabled>
@@ -55,6 +59,14 @@
         <ul id="legend" aria-label="Modeled surface ice mechanisms"></ul>
       </section>
       <aside aria-labelledby="location-heading">
+        <section class="details regional-summary" aria-labelledby="summary-heading">
+          <h2 id="summary-heading">Regional period coverage</h2>
+          <div id="summary-cards"></div>
+          <p id="summary">Forecast unavailable</p>
+          <p id="thermal-evidence" class="muted"></p>
+          <ul id="elevated"></ul>
+          <details id="unknown-details" hidden><summary id="unknown-heading">Unresolved locations</summary><ul id="unknown-list"></ul></details>
+        </section>
         <section class="details">
           <h2 id="location-heading">Location forecast</h2>
           <label for="point" class="muted">Representative point</label>
@@ -62,13 +74,25 @@
           <div id="hour-detail"></div>
           <div id="episodes"></div>
         </section>
-        <section class="details"><h2 id="summary-heading">Modeled mechanisms this hour</h2><p id="summary">Forecast unavailable</p><ul id="elevated"></ul></section>
       </aside>
     </div>
+    <section class="details regional-series" aria-labelledby="regional-heading">
+      <div class="section-title"><div><h2 id="regional-heading">Regional timing outlook</h2><p id="regional-caption" class="muted">Forecast unavailable</p></div>
+        <div class="section-controls">
+          <label>Filter <select id="timeline-filter" disabled><option value="all">All locations</option><option value="signals">Icing signals</option><option value="unknown">Unknown / incomplete</option><option value="snow">Snow concerns</option></select></label>
+          <label>Sort <select id="timeline-sort" disabled><option value="onset">Earliest signal</option><option value="hour">Selected hour status</option><option value="name">Location name</option></select></label>
+        </div>
+      </div>
+      <p class="muted">Each square is an end-of-hour sample, not continuous duration. The time headings label the first sample in each six-column group. Select a square to inspect that location and hour. Onset/ending brackets and coverage appear beside each location.</p>
+      <div class="regional-key" aria-label="Timing matrix legend"><span class="cell-none">0 No signal</span><span class="cell-refreeze">R Refreezing</span><span class="cell-active">A Active</span><span class="cell-unspecified">I Ice</span><span class="cell-unknown">? Unknown</span><span class="cell-snow">S Snow unassessed</span><span class="cell-snowunknown">U Snow unknown</span></div>
+      <div class="matrix-scroll" tabindex="0" aria-label="Scrollable regional timing matrix"><table id="regional-timeline"></table></div>
+    </section>
     <section class="details series" aria-labelledby="series-heading">
-      <h2 id="series-heading">72-hour location trends</h2>
+      <div class="section-title"><h2 id="series-heading">Location trends</h2><label>Chart length <select id="chart-length" disabled><option value="24">24 hours</option><option value="48">48 hours</option><option value="72" selected>72 hours</option></select></label></div>
       <p id="series-caption" class="muted">Select a forecast point to see its hourly trends.</p>
+      <div class="chart-controls"><label for="chart-hour">Inspect hour</label><input type="range" id="chart-hour" min="0" max="71" value="0" disabled><output id="chart-readout" for="chart-hour" aria-live="polite"></output></div>
       <div id="plots"></div>
+      <p class="muted">Striped shading: unresolved icing state. Temperature estimates may remain available. Colored bottom strips show forecast precipitation phase and hourly water-equivalent amounts; select an hour for exact values. All quantities are modeled, not measured pavement conditions.</p>
       <details id="table" hidden>
         <summary>Hourly values</summary>
         <div class="table-scroll"><table><thead><tr><th scope="col">Forcing interval (Central)</th><th scope="col">Dominant mechanism</th><th scope="col">Research mass index (uncalibrated)</th><th scope="col">Air °F</th><th scope="col">Surface °F</th><th scope="col">Liquid (in)</th><th scope="col">Frozen water (in)</th><th scope="col">Snow SWE (in)</th><th scope="col">Snow hazard</th></tr></thead><tbody id="values"></tbody></table></div>

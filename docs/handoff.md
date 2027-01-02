@@ -1,7 +1,7 @@
 # Black Ice — current handoff
-Updated 2027-01-02 UTC for the owner-authorized six-hour cadence and regional map integration candidate.
+Updated 2027-01-02 UTC for the owner-authorized fresh-review enhancement candidate. Earlier candidate and acceptance sections are historical records.
 
-Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LIX bridge/road icing model, Python backend (NDFD, MRMS, AWC METAR), vanilla JS/Leaflet GitHub Pages, six-hour intended publication via Actions (candidate awaiting review), hourly forecast intervals and as-issued archive. Production: https://mefferso.github.io/black_ice/.
+Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LIX bridge/road icing model, Python backend (NDFD, MRMS, AWC METAR), vanilla JS/Leaflet GitHub Pages, six-hour intended publication via Actions (deployed in #62), hourly forecast intervals and as-issued archive. Production: https://mefferso.github.io/black_ice/.
 
 **First action in fresh session:** Inspect current main, branches, open PRs/issues, workflow logs and roadmap before changing code. This snapshot can become stale.
 
@@ -11,13 +11,13 @@ Repo: https://github.com/mefferso/black_ice — experimental 30-point 72h NWS LI
 - Organizational work: 20 individual issues #14–#33, phase tracker issues #34–#38, canonical ROADMAP.md, developer rules, decision log, validation protocol and this handoff. No production code changed or forecast deploy requested as part of organization.
 
 ## Next eligible work
-Codex should independently review the combined candidate of #61 (six-hour cadence) and #56 (regional period maps), including both browser suites. #56 passed Dom’s targeted independent review at c31daa2; #61 received Codex’s conditional pass at 5c49c54 pending this integration. The owner authorized their integration, not a merge to main. Phase 2 observation acquisition remains paused. Do not merge or deploy without separate authorization; do not begin #28–#30. Keep #20 and #21 open and #22 blocked. Phase 1 cadence monitoring continues separately under #14/#34 and the [operational record](phase-1-experimental-release.md).
+PR #62 was independently accepted at 7a3caff and merged at e13e755 by owner authorization. Production Pages and archive were verified Jan. 2 at 08:17 UTC. #27/#57/#58 are closed. The owner subsequently authorized fresh-review enhancements: a 24-hour decision-first display, separate thermal and unresolved icing-state evidence, regional timeline, location charts, and research-only forcing and transportation feasibility. Keep #20/#21 open and #22 blocked; do not promote new science or add production sites without eligible observations/independent verification. #59 and #60 remain paused. Monitor six-hour cadence on Jan. 9 under #14/#34. The new candidate must pass UI and scientific-invariant checks before publication.
 
 ## Critical constraints / pitfalls
 Precipitation-only including no positive vapor contribution via later refreeze; use SI internally, inches/Fahrenheit on UI, UTC computation, Central display; separate roads/bridges, unknown vs zero, no calibrated severity or traction claim; preserve legacy, checkpoint observation-only, mass/energy closure, full QPE provenance and as-issued archives. No shortcut around verified data sourcing or actual operational freshness. Phase 0 already merged; don't recreate it. No local RWIS coverage or skill claimed. The audit did not independently rerun NOAA live forcing/new replay. Read AGENTS.md, ROADMAP.md, method, decisions and validation protocol.
 
 ## Open and uncertain
-Four natural stale recoveries were independently verified under the old hourly policy; sustained six-hour publication reliability and pavement skill remain unverified. Phase 2 research is authorized; Phase 3 and later remain deferred.
+Four natural stale recoveries were independently verified under the old hourly policy; sustained six-hour publication reliability and pavement skill remain unverified. Phase 2 metadata work remains paused while the owner pursues LADOTD; Phase 3 feasibility research is authorized but production promotion remains blocked.
 
 ## Initial combined candidate at 3404688
 Review the phase-1-review branch and focused PRs #40–#45. The combined branch includes integration checks for earlier trace reports, zero-QPF completeness, preliminary-to-final MRMS replacement and archive failure.
@@ -75,3 +75,8 @@ At the time of implementation, local Chromium was unavailable; CI subsequently p
 
 ## Combined integration candidate — #61 + #56
 Integrate the exact reviewed parent commits 5c49c548958c6382b7ae465b3e1672793db2efae and c31daa2db2178157cccef062090d711c8afb51c5 on a separate branch. Resolve the handoff conflict by preserving both decisions; forecast.yml retains the six-hour cron and both browser CI commands. No code from paused #60 is included. Pending Codex’s independent combined-tree review and separate owner approval, prefer one ancestry-preserving merge of the combined PR to main (one deployment), not sequential squash merges that can duplicate changes. If separately merging is necessary, #61 first, then merge the integrated candidate containing #56 with main and recheck the exact tree and CI; do not separately reapply #56 after the combined merge. Keep #59/#60 paused, #28–30 untouched. The existing Jan. 8 monitoring review distinguishes historical hourly-policy evidence and subsequent six-hour exposure.
+
+
+## Jan. 2 fresh-review implementation scope
+
+The owner authorized the frontend improvements and independent backend feasibility investigation with publication once tested. This does not waive precipitation-only scope, direct pavement observation eligibility, or as-issued validation. Research-only work must not change production physical coefficients, forcing, checkpoints, schema, forecast locations or six-hour cadence. See [transportation inventory](../research/transportation/README.md) and [experimental forcing feasibility](forcing-uncertainty-feasibility.md). The new 24-hour default, thermal layer, regional timing matrix, aligned location charts and geographic reference overlays are UI-only. Research code and receipt are not invoked by live production. Direct HRRR retrieval verified dry-event source feasibility; wet NDFD/CAM reconciliation, longer history, direct pavement truth and matched skill remain unverified.

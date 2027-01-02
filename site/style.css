@@ -78,3 +78,67 @@ th {position:sticky;top:0;background:var(--back)}
   background:#f5efff; color:#43286d; border:1px solid #674b91; border-radius:50%; text-align:center}
 .snow-notice {background:#f5efff; color:#43286d; border-radius:4px; padding:.2rem .4rem; font-weight:650}
 .episode {border-left:2px solid var(--line); padding-left:.6rem; margin-top:.7rem}
+
+/* Compact decision-first overview, with uncertainty kept separate from thermal evidence. */
+#map-layer-label[hidden] {display:none}
+#map .leaflet-tile-pane {filter:saturate(.65)}
+.map-anchor {background:none;border:0;box-shadow:none;color:#29445b;font:650 11px system-ui;
+ text-shadow:0 0 3px #fff,1px 0 #fff,-1px 0 #fff,0 1px #fff,0 -1px #fff; white-space:nowrap;pointer-events:none}
+.thermal-marker {font-size:10px;border-radius:6px;min-width:30px;padding:0 3px}
+.thermal-marker .period-unknown-badge {top:-7px;right:-8px}
+#summary-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.summary-card {padding:.5rem .35rem;background:#eef3f7;border-radius:6px;border-top:3px solid #8099ac;text-align:center}
+.summary-card strong {display:block;font-size:1.45rem;line-height:1.2}
+.summary-card small {display:block;font-size:.68rem;line-height:1.25}
+.summary-card.positive {border-color:#1676a6}
+.summary-card.uncertain {border-color:#74658f}
+#summary,#thermal-evidence {line-height:1.35}
+#elevated,#unknown-list {max-height:12rem;overflow:auto;margin:.35rem 0 0;padding-left:1.1rem;font-size:.8rem}
+#unknown-list button {border:0;text-decoration:underline;text-align:left;padding:.1rem;min-height:28px}
+#unknown-details {border-top:1px solid var(--line);padding-top:.45rem}
+.section-title {display:flex;justify-content:space-between;align-items:flex-start;gap:.6rem;flex-wrap:wrap}
+.section-title label,.section-controls label {font-size:.76rem;color:var(--muted);font-weight:650}
+.section-controls {display:flex;gap:.6rem;flex-wrap:wrap}
+.section-title select,.section-controls select {font-size:.82rem}
+.regional-series {margin-top:1rem}
+.regional-key {display:flex;flex-wrap:wrap;gap:.35rem;font-size:.72rem}
+.regional-key span {padding:.15rem .35rem;border:1px solid #9db1c0;border-radius:3px}
+.matrix-scroll {overflow:auto;max-height:390px;border:1px solid var(--line);border-radius:6px}
+#regional-timeline {width:max-content;min-width:100%;border-collapse:separate;border-spacing:1px;font-size:.75rem}
+#regional-timeline th,#regional-timeline td {padding:0;border:0;background:white}
+#regional-timeline thead th {position:sticky;top:0;z-index:2;padding:.4rem .15rem;background:#eaf0f4}
+#regional-timeline .matrix-location {position:sticky;left:0;z-index:1;white-space:normal;width:218px;min-width:218px;border-right:1px solid var(--line);padding:.35rem;background:#fff}
+#regional-timeline thead .matrix-location {z-index:3;background:#eaf0f4}
+.matrix-location button {display:block;text-align:left;min-height:0;border:0;background:transparent;padding:.1rem;font-weight:650}
+.matrix-location small {display:block;font-weight:400;font-size:.68rem;line-height:1.35;color:var(--muted)}
+#regional-timeline tr.selected .matrix-location {background:#e5f2fb;box-shadow:inset 3px 0 #1676a6}
+.timeline-cell {padding:0;min-width:24px;width:24px;height:29px;min-height:29px;border:1px solid transparent;border-radius:2px;
+ display:flex;align-items:center;justify-content:center;position:relative;font-size:.7rem;font-weight:650}
+.timeline-cell small {position:absolute;bottom:0;right:0;font-size:.55rem;line-height:1;color:#43286d;background:white}
+.timeline-cell.is-selected-hour {border:2px solid #162c42}
+.timeline-cell:disabled {opacity:1;color:#514961}
+.timeline-cell.is-gap,.cell-unknown {background:repeating-linear-gradient(135deg,#e3dfe9 0 4px,#c1b8d1 4px 6px)!important}
+.cell-none {background:#e5edf3}.cell-refreeze {background:#efb75b}.cell-active {background:#d8b3e4}.cell-unspecified {background:#ced5e1}
+.cell-snow {background:#f5efff}.cell-snowunknown {background:#fff7d1}
+.chart-controls {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;font-size:.8rem}
+.chart-controls input {flex:1;min-width:80px;accent-color:var(--blue)}
+#chart-readout {flex-basis:100%;font-size:.83rem;color:var(--ink);background:#edf4f8;padding:.45rem;border-radius:5px;min-height:2.1rem}
+#plots {grid-template-columns:1fr;gap:1.3rem}
+#plots canvas {height:230px;cursor:crosshair}
+#plots figcaption {font-size:.95rem;margin-bottom:.25rem}
+@media(max-width:600px) {
+ #plots canvas {height:220px}
+ #regional-timeline .matrix-location {min-width:145px;width:145px;max-width:145px}
+ .section-title {align-items:start}
+ .regional-summary {order:-1}
+}
+.thermal-positive-badge {position:absolute;left:-6px;bottom:-5px;background:#81c5dd;color:#102b3e;border:1px solid #324c60;border-radius:50%;width:14px;height:14px;line-height:12px;text-align:center}
+#quick-summary {display:none}
+@media(max-width:850px) {
+ #quick-summary {display:block;font-weight:650;background:#edf4f8;border-radius:4px;padding:.35rem .45rem;margin-top:.45rem;line-height:1.3}
+}
+
+/* Muted geographic references are not weather or route-condition symbols. */
+.route-reference-label,.crossing-reference-label { background:rgba(248,250,252,.9);color:#425563;border:1px solid #a4b0b9;box-shadow:none;border-radius:3px;font-weight:650;white-space:nowrap;font-size:10px;padding:1px 3px;pointer-events:none; }
+.route-reference-label:before,.crossing-reference-label:before { display:none; }
+.crossing-reference-label { border-style:dashed;font-size:10px;background:rgba(248,250,252,.95); }
