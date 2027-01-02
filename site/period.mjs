@@ -1,3 +1,5 @@
+import { icingSignal, icingSignals } from './time.mjs';
+
 const HOUR = 3600000;
 
 /**
@@ -16,8 +18,17 @@ export function summarizePeriod(point, surface, periodHours, startIndex = 0) {
     Date.parse(row.state_time) === startMs + (offset + 1) * HOUR);
   const complete = selected.length === periodHours && contiguous;
   const expectedEnd = Number.isFinite(startMs) ? new Date(startMs + periodHours * HOUR).toISOString() : null;
-  const knownRows = selected.filter(row => Number.isFinite(row?.[surface]?.index));
-  const positiveRows = selected.filter(row => row?.[surface]?.index > 0);
+  const signals = rows.map(row => row?.[surface] ? icingSignal(row[surface]) : icingSignals.unknown);
+  const isPositive = signal => signal !== undefined && signal !== icingSignals.none && signal !== icingSignals.unknown;
+  const selectedSignals = signals.slice(safeStart, safeStart + periodHours);
+  const knownRows = selectedSignals.filter(signal => signal !== icingSignals.unknown);
+  const positiveRows = selectedSignals.filter(isPositive);
+  // The preceding endpoint is evidence at the exact interval boundary, not
+  // another in-period hourly sample or a statement about wall-clock now.
+  const boundaryIndex = safeStart > 0 && Number.isFinite(startMs) &&
+    Date.parse(rows[safeStart - 1]?.state_time) === startMs ? safeStart - 1 : -1;
+  const carryIn = boundaryIndex >= 0 && isPositive(signals[boundaryIndex]);
+  const boundaryUnknown = boundaryIndex >= 0 && signals[boundaryIndex] === icingSignals.unknown;
   const unknownHours = periodHours - knownRows.length;
   const temperatures = selected.map(row => row?.[surface]?.pavement_c).filter(Number.isFinite);
   const snowUnassessedHours = selected.filter(row => row?.[surface]?.snow_status === 'unassessed').length;
@@ -25,17 +36,18 @@ export function summarizePeriod(point, surface, periodHours, startIndex = 0) {
 
   const episodes = [];
   for (let first = 0; first < rows.length;) {
-    if (!(rows[first]?.[surface]?.index > 0)) { first++; continue; }
+    if (!isPositive(signals[first])) { first++; continue; }
     let last = first;
-    while (last + 1 < rows.length && rows[last + 1]?.[surface]?.index > 0) last++;
+    while (last + 1 < rows.length && isPositive(signals[last + 1])) last++;
     const periodLastIndex = safeStart + periodHours - 1;
-    const visibleFirst = Math.max(first, safeStart);
+    const episodeCarryIn = carryIn && first <= boundaryIndex && last >= boundaryIndex;
+    const visibleFirst = Math.max(first, episodeCarryIn ? boundaryIndex : safeStart);
     const visibleLast = Math.min(last, periodLastIndex, rows.length - 1);
     if (visibleFirst <= visibleLast) {
-      const prior = first > 0 ? rows[first - 1]?.[surface]?.index : undefined;
-      const onsetStatus = first === 0 ? 'first_sample' : prior === 0 ? 'bracketed' : 'after_gap';
+      const prior = signals[first - 1];
+      const onsetStatus = first === 0 ? 'first_sample' : prior === icingSignals.none ? 'bracketed' : 'after_gap';
       const next = last + 1 < rows.length ? rows[last + 1] : null;
-      const fullEndingStatus = !next ? 'horizon' : next[surface].index === null ? 'gap' : 'bracketed';
+      const fullEndingStatus = !next ? 'horizon' : signals[last + 1] === icingSignals.unknown ? 'gap' : 'bracketed';
       let periodEndingStatus;
       let endingBy = null;
       if (last < periodLastIndex) {
@@ -59,7 +71,8 @@ export function summarizePeriod(point, surface, periodHours, startIndex = 0) {
         onsetBy: rows[first].state_time,
         firstVisible: rows[visibleFirst].state_time,
         lastVisible: rows[visibleLast].state_time,
-        positiveHours: visibleLast - visibleFirst + 1,
+        carryIn: episodeCarryIn,
+        positiveHours: visibleLast - visibleFirst + 1 - Number(episodeCarryIn),
         fullForecastLastPositive: rows[last].state_time,
         endingStatus: periodEndingStatus,
         fullEndingStatus,
@@ -69,10 +82,10 @@ export function summarizePeriod(point, surface, periodHours, startIndex = 0) {
     first = last + 1;
   }
 
-  const anyPositive = positiveRows.length > 0;
+  const anyPositive = carryIn || positiveRows.length > 0;
   const classification = !complete ? 'incomplete-period' : anyPositive
-    ? unknownHours ? 'positive-incomplete' : 'positive'
-    : unknownHours ? 'unknown' : 'none';
+    ? (unknownHours || boundaryUnknown) ? 'positive-incomplete' : 'positive'
+    : (unknownHours || boundaryUnknown) ? 'unknown' : 'none';
   return {
     surface,
     periodHours,
@@ -88,6 +101,8 @@ export function summarizePeriod(point, surface, periodHours, startIndex = 0) {
     unknownHours,
     positiveHours: positiveRows.length,
     anyPositive,
+    carryIn,
+    boundaryUnknown,
     classification,
     minPavementC: temperatures.length ? Math.min(...temperatures) : null,
     temperatureHours: temperatures.length,

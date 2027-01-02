@@ -48,7 +48,7 @@ Gate: Verified observation access (or explicit local limitations), preregistered
 Gate: Compare changes individually against frozen baseline and held-out observations, establish availability, preserve fallback, promote only improvements.
 
 ### Phase 4 — Operational forecast interface · [tracker #37](https://github.com/mefferso/black_ice/issues/37)
-**Owner-authorized UI-only work is active for #27 while Phase 2 observation acquisition is paused.** #20 and #21 remain open; #22 and Phase 3 remain blocked. This work does not change model physics, forcing, forecast locations or published schema. #28–#30 are outside the authorization and remain untouched.
+**Owner-authorized UI-only work is active for #27 while Phase 2 observation acquisition is paused.** #20 and #21 remain open; #22 and Phase 3 remain blocked. Draft [#56](https://github.com/mefferso/black_ice/pull/56) has targeted remediation for independent QA blockers #57 (boundary carry-in) and #58 (shared precipitation-only display classification), pending renewed independent acceptance. This work does not change model physics, forcing, forecast locations or published schema. #28–#30 are outside the authorization and remain untouched.
 
 | ID | Issue | Work item |
 | --- | --- | --- |

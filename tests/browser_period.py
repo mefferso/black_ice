@@ -1,5 +1,6 @@
 """Desktop/mobile Chromium checks for the regional period map."""
 import os
+import re
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -101,7 +102,7 @@ def main():
     url = f"http://127.0.0.1:{server.server_port}/"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=os.environ.get("BLACKICE_CHROMIUM", "/usr/bin/chromium"))
+            browser = playwright.chromium.launch(executable_path=os.environ.get("BLACKICE_CHROMIUM"))
             for width, height in ((1440, 900), (390, 844)):
                 page, errors = setup_page(browser, url, fixture, width, height, NIGHT + timedelta(minutes=20))
                 expect(page.locator("#summary-heading")).to_have_text("Modeled mechanisms this hour")
@@ -146,6 +147,52 @@ def main():
             page.locator("#period-length").select_option("72")
             expect(page.locator("#period-range")).to_contain_text("period incomplete, not shortened")
             expect(page.locator("#hour-detail")).to_contain_text("68 of 72 hourly rows are available")
+            page.close()
+
+            # #57: exactly the preceding endpoint is positive; no fabricated
+            # positive hourly sample, including stale and truncated horizons.
+            for first in (0, None, 2):
+                boundary = positive_fixture()
+                point = boundary["points"][0]
+                for surface in ("bridge", "road"):
+                    for row in point["hours"]:
+                        row[surface].update(index=0, mechanism="None", snow_status="below_indicator")
+                    point["hours"][0][surface].update(index=4, mechanism="Active icing")
+                    point["hours"][1][surface].update(index=first, mechanism="Active icing" if first else "None")
+                    point["episodes"][surface] = episode_records(point["hours"], surface)
+                page, errors = setup_page(browser, url, boundary, 390, 844, NIGHT + timedelta(hours=1, minutes=20))
+                page.locator("#map-mode").select_option("period")
+                for surface in ("bridge", "road"):
+                    page.locator(f"input[name=surface][value={surface}]").check()
+                    for length in ("24", "48", "72"):
+                        page.locator("#period-length").select_option(length)
+                        expect(page.locator("#hour-detail")).to_contain_text("carry-in")
+                        expect(page.locator("#episodes")).to_contain_text("Signal already present at period start")
+                        expect(page.locator("#episodes")).to_contain_text(f"{int(first == 2)} positive in-period hourly samples")
+                        expect(page.locator("#episodes")).to_contain_text(
+                            "Ending censored by an unknown-data gap" if first is None else "Modeled return to zero within")
+                        expect(page.locator(".leaflet-marker-icon").first).to_have_attribute("title", re.compile("Signal already present at period start"))
+                        expect(page.locator("#elevated button").first).to_contain_text("Positive modeled signal")
+                assert not errors, errors
+                page.close()
+
+            # #58: deliberately malformed legacy display fixture, not a valid
+            # modern production publication. Neither view may call it positive.
+            frost = positive_fixture()
+            point = frost["points"][0]
+            for row in point["hours"]:
+                row["bridge"].update(index=0, mechanism="None", snow_status="below_indicator")
+            point["hours"][0]["bridge"].update(index=7, mechanism="Frost or vapor deposition")
+            point["hours"][1]["bridge"].update(index=0, mechanism="Frost or vapor deposition")
+            point["episodes"]["bridge"] = episode_records(point["hours"], "bridge")
+            page, errors = setup_page(browser, url, frost, 1440, 900, NIGHT + timedelta(minutes=20))
+            expect(page.locator("#hour-detail h3")).to_have_text("Unknown / incomplete inputs")
+            expect(page.locator("#episodes")).not_to_contain_text("Positive samples")
+            page.locator("#map-mode").select_option("period")
+            expect(page.locator("#hour-detail h3")).to_contain_text("Unknown conditions")
+            expect(page.locator("#episodes")).not_to_contain_text("Episode 1")
+            expect(page.locator(".leaflet-marker-icon").first).to_have_attribute("title", re.compile("Unknown or incomplete period"))
+            assert not errors, errors
             page.close()
 
             expired = positive_fixture()

@@ -162,24 +162,30 @@ function periodFor(point) {
 }
 
 function periodMarker(point, summary, selectedPoint) {
-  const firstPositive = point.hours.slice(summary.startIndex, summary.startIndex + summary.periodHours)
-    .find(row => row[surface].index > 0);
+  const positive = row => {
+    const signal = icingSignal(row[surface]);
+    return signal !== icingSignals.none && signal !== icingSignals.unknown;
+  };
+  const firstPositive = summary.classification === 'expired' ? null :
+    point.hours.slice(summary.startIndex - Number(summary.carryIn), summary.startIndex + summary.periodHours)
+      .find(positive);
   const node = element('span', summary.classification === 'expired' ? 'H' : summary.anyPositive ? '+' :
     summary.classification === 'none' ? '0' : '?');
   node.className = `marker period-marker ${selectedPoint ? 'selected' : ''}`;
   node.style.backgroundColor = summary.classification === 'expired' ? '#e3e8eb' : summary.anyPositive
     ? '#81c5dd' : summary.classification === 'none' ? '#dce7ee' : '#b6b0c8';
   node.style.height = node.style.width = '25px';
-  if (summary.anyPositive && (summary.unknownHours || summary.classification === 'incomplete-period')) {
+  if (summary.anyPositive && (summary.unknownHours || summary.boundaryUnknown || summary.classification === 'incomplete-period')) {
     element('span', '?', node).className = 'period-unknown-badge';
   }
   if (summary.snowUnassessedHours) element('span', 'S', node).className = 'snow-badge';
   if (summary.snowUnknownHours) element('span', 'U', node).className = 'period-snow-unknown-badge';
   const status = summary.classification === 'expired' ? 'Expired forecast · no future period guidance' :
-    summary.anyPositive ? `Positive modeled icing signal in period · ${summary.positiveHours} positive hours` :
+    summary.anyPositive ? `Positive modeled icing signal in period · ${summary.positiveHours} positive in-period samples` :
       summary.classification === 'none' ? 'No modeled icing signal in fully known period' :
         `Unknown or incomplete period · ${summary.unknownHours} unknown hours`;
   const range = summary.start && summary.end ? ` · ${formatInterval(summary.start, summary.end)}` : '';
+  const boundary = summary.boundaryUnknown ? ' · Boundary state unknown' : '';
   const coverage = summary.unknownHours ? ` · ${summary.unknownHours} hours unknown or unavailable` : '';
   const minimum = Number.isFinite(summary.minPavementC)
     ? ` · Minimum estimated surface ${show(fahrenheit(summary.minPavementC), 1)} °F` : '';
@@ -187,19 +193,19 @@ function periodMarker(point, summary, selectedPoint) {
   const snowUnknown = summary.snowUnknownHours ? ` · Snow status unknown in ${summary.snowUnknownHours} hours` : '';
   const mechanism = firstPositive ? ` · First signal: ${icingSignal(firstPositive[surface]).label}` : '';
   const firstEpisode = summary.episodes[0];
-  const onset = !firstEpisode ? '' : firstEpisode.onsetStatus === 'bracketed'
+  const onset = !firstEpisode ? '' : firstEpisode.carryIn ? ' · Signal already present at period start' : firstEpisode.onsetStatus === 'bracketed'
     ? ` · Earliest onset bracket ${formatInterval(firstEpisode.onsetAfter, firstEpisode.onsetBy)}`
     : firstEpisode.onsetStatus === 'after_gap'
       ? ' · Earliest onset censored by an unknown-data gap'
       : Date.parse(firstEpisode.onsetBy) < Date.parse(summary.start)
         ? ' · Signal already present at period start' : ' · Onset left-censored at first forecast sample';
   const ending = !firstEpisode ? '' : firstEpisode.endingStatus === 'bracketed'
-    ? ` · Modeled return to zero by ${formatTime(firstEpisode.endingBy)}`
+    ? ` · Modeled return to zero within ${formatInterval(firstEpisode.lastVisible, firstEpisode.endingBy)}`
     : firstEpisode.endingStatus === 'gap' || firstEpisode.endingStatus === 'gap_after_period'
       ? ' · Ending censored by unknown data' : firstEpisode.endingStatus === 'horizon'
-        ? ' · Ending right-censored at forecast horizon' : ` · ${firstEpisode.positiveHours} positive hours; ${firstEpisode.endingStatus.replaceAll('_', ' ')}`;
+        ? ' · Ending right-censored at forecast horizon' : ` · ${firstEpisode.positiveHours} positive in-period samples; ${firstEpisode.endingStatus.replaceAll('_', ' ')}`;
   const episodeCount = summary.episodes.length > 1 ? ` · ${summary.episodes.length} modeled episodes` : '';
-  return {node, title: `${point.name} · ${status}${range}${coverage}${minimum}${snow}${snowUnknown}${mechanism}${onset}${ending}${episodeCount}`};
+  return {node, title: `${point.name} · ${status}${range}${coverage}${boundary}${minimum}${snow}${snowUnknown}${mechanism}${onset}${ending}${episodeCount}`};
 }
 
 function drawMarkers() {
@@ -259,7 +265,7 @@ function drawHourlyDetails(point, row) {
   const sources = products.size ? ` (${[...products].join(' + ')})` : '';
   element('p', `Prior ${point.antecedent?.length || 0} h precipitation${sources}: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
   if (evidence.dryInputs) element('p', 'No precipitation in tracked inputs; older residual moisture is not ruled out.', parent);
-  if (risk.index > 0) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
+  if (![icingSignals.none, icingSignals.unknown].includes(signal)) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
   element('p', risk.drivers.join(' · '), parent);
   if (risk.flags.length) element('p', risk.flags.join(' · '), parent).className = 'muted';
   element('p', point.ndfd_issued ? 'NDFD issued ' + formatTime(point.ndfd_issued) : 'NDFD issue unavailable', parent)
@@ -275,8 +281,15 @@ function drawHourlyDetails(point, row) {
   const episodes = $('episodes');
   episodes.replaceChildren();
   element('h3', 'Possible frozen-surface timing', episodes);
-  const windows = point.episodes[surface];
-  const missing = point.hours.filter(entry => entry[surface].index === null).length;
+  // Derive display windows with the same defensive mechanism guard as the
+  // period view; the archived raw publication and its validation are unchanged.
+  const displayed = summarizePeriod(point, surface, 72);
+  const windows = displayed.episodes.map(episode => ({
+    onset_status: episode.onsetStatus, onset_after: episode.onsetAfter,
+    onset_by: episode.onsetBy, last_positive: episode.fullForecastLastPositive,
+    ending_status: episode.fullEndingStatus, ending_by: episode.endingBy,
+  }));
+  const missing = displayed.unknownHours;
   if (missing) element('p', `${missing} unknown hours · Gaps may conceal onset or dissipation`, episodes)
     .className = 'muted';
   if (forecast.readiness.status === 'abstain') {
@@ -298,7 +311,7 @@ function drawHourlyDetails(point, row) {
         : 'Frozen water could persist beyond the forecast';
     element('p', onset, group);
     element('p', 'Positive samples ' + formatInterval(window.onset_by, window.last_positive), group);
-    const samples = point.hours.filter(r => Date.parse(r.state_time) >= Date.parse(window.onset_by) && Date.parse(r.state_time) <= Date.parse(window.last_positive)).filter(r => r[surface].index > 0);
+    const samples = point.hours.filter(r => Date.parse(r.state_time) >= Date.parse(window.onset_by) && Date.parse(r.state_time) <= Date.parse(window.last_positive)).filter(r => ![icingSignals.none, icingSignals.unknown].includes(icingSignal(r[surface])));
     const mechanisms = [...new Set(samples.map(r => icingSignal(r[surface]).label))];
     if (mechanisms.length) element('p', 'Modeled during window: ' + mechanisms.join(' · '), group);
     const masses = samples.map(r => r[surface].ice_mm).filter(Number.isFinite);
@@ -313,11 +326,11 @@ function periodStatusText(summary) {
     return `Incomplete ${summary.expectedHours}-hour forecast period · ${summary.availableHours} hourly rows available`;
   }
   if (summary.classification === 'positive-incomplete') {
-    return `Positive modeled icing signal present · ${summary.unknownHours} of ${summary.expectedHours} hours unknown or incomplete`;
+    return `Positive modeled icing signal present · ${summary.unknownHours} of ${summary.expectedHours} hours unknown or incomplete${summary.boundaryUnknown ? ' · Boundary state unknown' : ''}`;
   }
   if (summary.classification === 'positive') return 'Positive modeled icing signal within selected period';
   if (summary.classification === 'unknown') {
-    return `Unknown conditions · no positive signal resolved · ${summary.unknownHours} of ${summary.expectedHours} hours unknown`;
+    return `Unknown conditions · no positive signal resolved · ${summary.unknownHours} of ${summary.expectedHours} hours unknown${summary.boundaryUnknown ? ' · Boundary state unknown' : ''}`;
   }
   return 'No modeled icing signal in this fully known period · not an all-clear';
 }
@@ -348,6 +361,8 @@ function drawPeriodDetails(point) {
   } else {
     element('p', `${summary.knownHours} of ${summary.expectedHours} hourly ice-index samples are known.`, parent).className = 'muted';
   }
+  if (summary.carryIn) element('p', 'Positive modeled sample at the period start (carry-in); not evidence of continuous icing or conditions now.', parent);
+  if (summary.boundaryUnknown) element('p', 'Model state at the period boundary is unknown.', parent).className = 'period-warning';
   const minimum = Number.isFinite(summary.minPavementC)
     ? `${show(fahrenheit(summary.minPavementC), 1)} °F from ${summary.temperatureHours}/${summary.expectedHours} available surface-temperature hours`
     : 'Unavailable';
@@ -367,7 +382,7 @@ function drawPeriodDetails(point) {
   episodes.replaceChildren();
   element('h3', 'Modeled signal timing and persistence', episodes);
   if (!summary.episodes.length) {
-    element('p', summary.unknownHours
+    element('p', (summary.unknownHours || summary.boundaryUnknown)
       ? 'No positive modeled signal was resolved in known samples; unknown hours may conceal an episode.'
       : 'No positive modeled icing signal occurs in this period. This is not a statement that pavement is dry or safe.', episodes);
     return;
@@ -377,7 +392,7 @@ function drawPeriodDetails(point) {
     group.className = 'episode';
     element('h4', `Episode ${index + 1}`, group);
     let onset;
-    if (Date.parse(episode.onsetBy) < Date.parse(summary.start)) {
+    if (episode.carryIn) {
       onset = `Signal already present at period start · earlier onset ${episode.onsetStatus === 'bracketed'
         ? 'bracketed within ' + formatInterval(episode.onsetAfter, episode.onsetBy)
         : 'censored (' + (episode.onsetStatus === 'after_gap' ? 'preceding data gap' : 'forecast began with a positive sample') + ')'}`;
@@ -389,10 +404,13 @@ function drawPeriodDetails(point) {
       onset = `Onset left-censored · positive at the first forecast sample ${formatTime(episode.onsetBy)}`;
     }
     element('p', onset, group);
-    element('p', `Positive modeled samples ${formatInterval(episode.firstVisible, episode.lastVisible)} · ${episode.positiveHours} hourly samples in this period`, group);
-    const signals = point.hours.slice(summary.startIndex, summary.startIndex + periodHours)
+    element('p', episode.carryIn
+      ? `Positive boundary sample ${formatTime(episode.firstVisible)} · ${episode.positiveHours} positive in-period hourly samples${episode.positiveHours ? ' through ' + formatTime(episode.lastVisible) : ''}`
+      : `Positive modeled samples ${formatInterval(episode.firstVisible, episode.lastVisible)} · ${episode.positiveHours} hourly samples in this period`, group);
+    const signals = point.hours.slice(summary.startIndex - Number(episode.carryIn), summary.startIndex + periodHours)
       .filter(row => Date.parse(row.state_time) >= Date.parse(episode.firstVisible) &&
-        Date.parse(row.state_time) <= Date.parse(episode.lastVisible) && row[surface].index > 0)
+        Date.parse(row.state_time) <= Date.parse(episode.lastVisible) &&
+        ![icingSignals.none, icingSignals.unknown].includes(icingSignal(row[surface])))
       .map(row => icingSignal(row[surface]).label);
     const mechanisms = [...new Set(signals)];
     if (mechanisms.length) element('p', `Modeled mechanism: ${mechanisms.join(' · ')}`, group);
@@ -418,7 +436,7 @@ function drawSummary() {
   if (mapMode === 'period') {
     const summaries = forecast.points.map(point => periodFor(point));
     const positives = summaries.filter(summary => summary.anyPositive);
-    const positiveIncomplete = positives.filter(summary => summary.unknownHours || !summary.complete).length;
+    const positiveIncomplete = positives.filter(summary => summary.unknownHours || summary.boundaryUnknown || !summary.complete).length;
     const none = summaries.filter(summary => summary.classification === 'none').length;
     const unknown = summaries.filter(summary => summary.classification === 'unknown').length;
     const incomplete = summaries.filter(summary => summary.classification === 'incomplete-period').length;
@@ -431,19 +449,19 @@ function drawSummary() {
     }
     $('elevated').replaceChildren();
     summaries.forEach((summary, i) => {
-      if (!summary.anyPositive && summary.classification !== 'unknown' && summary.classification !== 'incomplete-period') return;
+      if (!summary.anyPositive && summary.classification !== 'unknown' && summary.classification !== 'incomplete-period' && !summary.snowUnassessedHours && !summary.snowUnknownHours) return;
       const item = element('li', undefined, $('elevated'));
-      const label = summary.anyPositive ? 'Positive modeled signal' :
-        summary.classification === 'incomplete-period' ? 'Incomplete period' : 'Unknown conditions';
-      element('button', `${forecast.points[i].name} · ${label}${summary.snowUnassessedHours ? ' · Snow unassessed' : ''}`, item)
+      const label = summary.anyPositive ? (summary.carryIn ? 'Positive modeled signal at period start' : 'Positive modeled signal') :
+        summary.classification === 'incomplete-period' ? 'Incomplete period' : summary.classification === 'unknown' ? 'Unknown conditions' : 'No modeled ice signal';
+      element('button', `${forecast.points[i].name} · ${label}${summary.snowUnassessedHours ? ' · Snow unassessed' : ''}${summary.snowUnknownHours ? ' · Snow status unknown' : ''}`, item)
         .onclick = () => choosePoint(i);
     });
     return;
   }
   const points = forecast.points.map((point, i) => ({point, i, risk: point.hours[hour][surface]}));
-  const signals = points.filter(({risk}) => risk.index > 0);
+  const signals = points.filter(({risk}) => ![icingSignals.none, icingSignals.unknown].includes(icingSignal(risk)));
   const count = key => signals.filter(({risk}) => icingSignal(risk) === icingSignals[key]).length;
-  const unknown = points.filter(({risk}) => !Number.isFinite(risk.index)).length;
+  const unknown = points.filter(({risk}) => icingSignal(risk) === icingSignals.unknown).length;
   const snow = points.filter(({risk}) => risk.snow_status === 'unassessed');
   $('summary').textContent = `${count('refreeze')} refreezing · ${count('active')} active icing${count('unspecified') ? ' · ' + count('unspecified') + ' unclassified' : ''} · ${unknown} unknown · ${snow.length} unassessed snow`;
   $('elevated').replaceChildren();
@@ -530,7 +548,7 @@ function drawTable(rows) {
   for (const row of rows) {
     const tr = element('tr', undefined, parent);
     const risk = row[surface];
-    for (const value of [formatInterval(row.interval_start, row.state_time), icingSignal(risk).label, show(risk.index),
+    for (const value of [formatInterval(row.interval_start, row.state_time), icingSignal(risk).label, show(icingSignal(risk) === icingSignals.unknown ? null : risk.index),
       show(fahrenheit(row.air_c)), show(fahrenheit(risk.pavement_c)),
       depth(risk.liquid_mm), depth(risk.ice_mm), depth(risk.snow_swe_mm),
       risk.snow_status === 'unassessed' ? 'Unassessed' : risk.snow_status === 'unknown' ? 'Unknown' : '—']) element('td', value, tr);

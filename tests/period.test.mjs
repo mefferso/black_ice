@@ -99,3 +99,64 @@ test('period ending at the forecast horizon is right-censored', () => {
   assert.equal(summary.episodes[0].endingStatus, 'horizon');
   assert.equal(summary.episodes[0].fullEndingStatus, 'horizon');
 });
+
+test('positive boundary state is carry-in, not an additional in-period sample', () => {
+  for (const hours of [24, 48, 72]) for (const surface of ['bridge', 'road']) {
+    for (const first of [0, null, 2]) {
+      const indices = Array(73).fill(0);
+      indices[0] = 4; indices[1] = first;
+      const result = summarizePeriod(point(indices), surface, hours, 1);
+      assert.equal(result.anyPositive, true);
+      assert.equal(result.carryIn, true);
+      assert.equal(result.positiveHours, first === 2 ? 1 : 0);
+      assert.equal(result.episodes[0].carryIn, true);
+      assert.equal(result.episodes[0].positiveHours, first === 2 ? 1 : 0);
+      assert.equal(result.episodes[0].endingStatus, first === null ? 'gap' : 'bracketed');
+      assert.equal(result.episodes[0].lastVisible, stamp(Date.parse('2025-01-01T06:00:00Z'), first === 2 ? 2 : 1));
+    }
+  }
+});
+
+test('frost/vapor samples including zero and boundary values are unknown in period classification', () => {
+  const p = point(Array(72).fill(0));
+  p.hours[0].bridge = {...p.hours[0].bridge, index: 9, mechanism: 'Frost or vapor deposition'};
+  p.hours[1].bridge.mechanism = 'Frost or vapor deposition';
+  const result = summarizePeriod(p, 'bridge', 24);
+  assert.equal(result.classification, 'unknown');
+  assert.equal(result.unknownHours, 2);
+  assert.equal(result.positiveHours, 0);
+  assert.equal(result.episodes.length, 0);
+  const fromBoundary = summarizePeriod(p, 'bridge', 24, 1);
+  assert.equal(fromBoundary.carryIn, false);
+  assert.equal(fromBoundary.classification, 'unknown');
+});
+
+test('disallowed boundary stays unknown, and invalid mechanisms censor adjacent legitimate episodes', () => {
+  const p = point(Array(72).fill(0));
+  p.hours[0].bridge = {...p.hours[0].bridge, index: 5, mechanism: 'Frost or vapor deposition'};
+  const boundary = summarizePeriod(p, 'bridge', 24, 1);
+  assert.equal(boundary.boundaryUnknown, true);
+  assert.equal(boundary.classification, 'unknown');
+  assert.equal(boundary.unknownHours, 0);
+  p.hours[1].bridge = {...p.hours[1].bridge, index: 1, mechanism: 'Active icing'};
+  p.hours[2].bridge = {...p.hours[2].bridge, index: 5, mechanism: 'Frost or vapor deposition'};
+  p.hours[3].bridge = {...p.hours[3].bridge, index: 3, mechanism: 'Residual moisture refreezing'};
+  const result = summarizePeriod(p, 'bridge', 24);
+  assert.equal(result.positiveHours, 2);
+  assert.equal(result.episodes.length, 2);
+  assert.equal(result.episodes[0].onsetStatus, 'after_gap');
+  assert.equal(result.episodes[0].endingStatus, 'gap');
+  assert.equal(result.episodes[1].onsetStatus, 'after_gap');
+  assert.equal(result.episodes[1].endingStatus, 'bracketed');
+});
+
+test('carry-in at spring and fall clock transitions retains the exact UTC dissipation bracket', () => {
+  for (const start of ['2025-03-09T07:00:00Z', '2025-11-02T05:00:00Z']) {
+    const p = point([3, 0, ...Array(70).fill(0)], {start: Date.parse(start)});
+    const result = summarizePeriod(p, 'bridge', 24, 1);
+    assert.equal(result.carryIn, true);
+    assert.equal(result.episodes[0].lastVisible, stamp(Date.parse(start), 1));
+    assert.equal(result.episodes[0].endingBy, stamp(Date.parse(start), 2));
+    assert.match(formatInterval(result.episodes[0].lastVisible, result.episodes[0].endingBy), /C[SD]T.*C[SD]T/);
+  }
+});
