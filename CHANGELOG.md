@@ -13,6 +13,8 @@ Selected release history; GitHub commits, PRs and scientific QA records are auth
 
 ## 2027-01-02 UTC — regional decision support and feasibility
 
+- Simplified map and forecast wording; no repeated complete-coverage counts, concise regional and location status, optional diagnostics, with missing-state, snow, stale and expired indicators retained.
+
 - Display all water-equivalent depths to one decimal inch (QPF/QPE, liquid film, frozen water, and SWE), with trace distinction and missingness preserved. Surface-water chart ticks use distinct tenths; plotted values and model calculations remain unrounded.
 
 - Default 24-hour overview, compact regional status, minimum estimated surface temperature layer, regional timing matrix and aligned location charts, with missing rows, unresolved states, snow and boundary censoring explicitly distinguished.
