@@ -118,7 +118,7 @@ class ShadowProbe(unittest.TestCase):
         from unittest.mock import patch
         statuses = []
         env = {"REQUEST_METHOD": "POST", "PATH_INFO": "/check",
-               "HTTP_X_CLOUDSCHEDULER_SCHEDULETIME": "2027-01-02T11:59:00Z"}
+               "HTTP_X_CLOUDSCHEDULER_SCHEDULETIME": "2027-01-01T11:59:00Z"}
         with patch.dict(os.environ, {"BLACKICE_SHADOW_ONLY": "1"}), patch(
             "tools.cloud_shadow.check_shadow",
             return_value={"mode": "shadow", "decision": "unknown",
@@ -129,7 +129,7 @@ class ShadowProbe(unittest.TestCase):
         body = json.loads(b"".join(response))
         self.assertEqual(statuses, ["200 OK"])
         self.assertFalse(body["would_dispatch"])
-        self.assertEqual(body["scheduled_at_utc"], "2027-01-02T11:59:00+00:00")
+        self.assertEqual(body["scheduled_at_utc"], "2027-01-01T11:59:00+00:00")
         self.assertGreaterEqual(body["start_delay_seconds"], 0)
 
     def test_github_run_fetch_uses_read_only_get_and_encoded_date(self):
