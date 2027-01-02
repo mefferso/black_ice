@@ -96,7 +96,7 @@ def main():
                 })();""")
                 page.goto(url)
                 expect(page.locator("#notice")).to_contain_text("Expired")
-                expect(page.locator("#notice")).to_contain_text("Partial coverage")
+                expect(page.locator("#coverage-notice")).to_contain_text("Partial coverage")
                 page.locator("#map-mode").select_option("hourly")
                 expect(page.locator(".leaflet-marker-icon")).to_have_count(30)
                 assert page.evaluate("document.documentElement.scrollWidth === innerWidth")

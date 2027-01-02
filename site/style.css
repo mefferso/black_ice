@@ -15,7 +15,7 @@ main,footer {margin:auto; max-width:1480px; padding:1rem 1.25rem}
 .workspace {display:grid; grid-template-columns:minmax(0,2.3fr) minmax(280px,1fr); gap:1rem; align-items:start}
 aside {display:grid; gap:1rem}
 .map-panel,.details {border:1px solid var(--line); border-radius:12px; background:var(--paper); overflow:hidden}
-.panel-header {display:flex; justify-content:space-between; gap:.8rem; align-items:center; padding:1rem}
+.panel-header {display:flex; justify-content:space-between; gap:.55rem; align-items:center; padding:.65rem 1rem}
 .map-settings {display:flex; align-items:end; justify-content:flex-end; gap:.5rem; flex-wrap:wrap}
 .map-settings > label {display:grid; gap:.2rem; color:var(--muted); font-size:.72rem; font-weight:650}
 .map-settings select {font-size:.82rem; min-height:36px; color:var(--ink)}
@@ -23,7 +23,7 @@ aside {display:grid; gap:1rem}
 #period-range {margin:0; padding:.55rem 1rem; border-top:1px solid var(--line); color:var(--ink); font-size:.84rem; font-weight:650}
 .panel-header p,.muted,footer {color:var(--muted); font-size:.85rem}
 #valid {margin-top:.3rem; font-weight:650}
-#notice {font-size:.76rem; margin-top:.25rem; line-height:1.35}
+#notice {font-size:.8rem; line-height:1.35}
 #map {height:clamp(600px,72vh,650px); background:#dce9ed; z-index:0}
 .timeline {display:flex; align-items:center; gap:.45rem; margin:.7rem 1rem; flex-wrap:wrap}
 button,select {background:white; color:var(--ink); border:1px solid #a8bfce; font:inherit; padding:.38rem .6rem; border-radius:6px}
@@ -133,10 +133,13 @@ th {position:sticky;top:0;background:var(--back)}
  .regional-summary {order:-1}
 }
 .thermal-positive-badge {position:absolute;left:-6px;bottom:-5px;background:#81c5dd;color:#102b3e;border:1px solid #324c60;border-radius:50%;width:14px;height:14px;line-height:12px;text-align:center}
-#quick-summary {display:none}
-@media(max-width:850px) {
- #quick-summary {display:block;font-weight:650;background:#edf4f8;border-radius:4px;padding:.35rem .45rem;margin-top:.45rem;line-height:1.3}
-}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#summary:empty,#summary-cards:empty,#elevated:empty,#episodes:empty,#freeze-race:empty,
+#coverage-reasons:empty,#thermal-evidence:empty,#valid[hidden] {display:none}
+#regional-data-details {border-top:1px solid var(--line);padding-top:.45rem}
+#regional-data-details p, #freeze-race p {margin:.35rem 0;font-size:.85rem}
+#coverage-notice {font-weight:650}
+#hour-detail details {margin-top:.5rem}
 
 /* Muted geographic references are not weather or route-condition symbols. */
 .route-reference-label,.crossing-reference-label { background:rgba(248,250,252,.9);color:#425563;border:1px solid #a4b0b9;box-shadow:none;border-radius:3px;font-weight:650;white-space:nowrap;font-size:10px;padding:1px 3px;pointer-events:none; }

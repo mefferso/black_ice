@@ -68,12 +68,13 @@ function fitMap() {
 
 function setValidInterval(interval) {
   if (mapMode === 'period') {
-    $('valid').textContent = forecastStatus(forecast, Date.now()) === 'expired'
-      ? 'Expired forecast · no future period guidance' : `Regional ${periodHours}-hour period summary`;
+    $('valid').hidden = true;
+    $('valid').textContent = '';
     return;
   }
+  $('valid').hidden = false;
   const historical = forecastStatus(forecast, Date.now()) === 'expired' ? 'Historical forecast · ' : '';
-  $('valid').textContent = `${historical}${interval} · Surface estimates at interval end`;
+  $('valid').textContent = `${historical}${interval}`;
 }
 
 function updateModeControls() {
@@ -83,8 +84,8 @@ function updateModeControls() {
   $('map-layer-label').hidden = !period;
   $('map-layer').value = mapLayer;
   $('period-range').hidden = !period;
-  $('forecast-heading').textContent = period ? (mapLayer === 'temperature' ? 'Minimum estimated surface temperature' : 'Regional forecast-period map') : 'Hourly point forecasts';
-  $('summary-heading').textContent = period ? 'Regional period coverage' : 'Modeled mechanisms this hour';
+  $('forecast-heading').textContent = period && mapLayer === 'temperature' ? 'Minimum estimated surface temperature map' : 'Map';
+  $('summary-heading').textContent = period ? 'Regional outlook' : 'Hourly outlook';
   $('map-mode').value = mapMode;
   $('period-length').value = String(periodHours);
 }
@@ -102,7 +103,7 @@ function updatePeriodRange() {
   }
   const range = formatInterval(summary.start, summary.end);
   $('period-range').textContent = summary.complete
-    ? `Forecast period: ${range} · ${summary.expectedHours}/${summary.expectedHours} contiguous hourly intervals`
+    ? `Forecast period: ${range}`
     : `Forecast period: ${range} · ${summary.availableHours}/${summary.expectedHours} hourly rows available; period incomplete, not shortened`;
 }
 
@@ -117,18 +118,18 @@ function drawLegend() {
       marker.style.backgroundColor=band.color;
       item.append(band.label);
     }
-    element('li','? · Icing state unresolved / partial · + positive icing sample · H expired',legend);
-    element('li','Thermal estimates only (minimum of in-period hourly endpoints; boundary excluded), not road safety or icing classification. ? may accompany a warm estimate.',legend);
+    element('li','? Unknown · + Icing signal · H Expired',legend);
+    element('li','Thermal estimates only; ? = unresolved icing state.',legend);
     return;
   }
   if (mapMode === 'period') {
     for (const [symbol, label, color] of [
-      ['+', 'Positive modeled icing signal in period', '#81c5dd'],
-      ['0', 'No modeled signal in a fully known period', '#dce7ee'],
-      ['?', 'Unknown conditions or incomplete period', '#b6b0c8'],
-      ['S', 'Modeled snow · road hazard unassessed', '#f5efff'],
+      ['+', 'Modeled icing', '#81c5dd'],
+      ['0', 'No modeled signal', '#dce7ee'],
+      ['?', 'Unknown / incomplete', '#b6b0c8'],
+      ['S', 'Snow unassessed', '#f5efff'],
       ['U', 'Snow status unknown', '#fff7d1'],
-      ['H', 'Expired · historical period only', '#e3e8eb'],
+      ['H', 'Expired', '#e3e8eb'],
     ]) {
       const item = element('li', undefined, legend);
       const marker = element('span', symbol, item);
@@ -173,10 +174,11 @@ function setFreshness() {
   const status = {expired: 'Expired · Historical guidance only', stale: 'Stale'}[forecastStatus(forecast, Date.now())];
   const coverage = forecast.readiness.status === 'abstain' ? 'Insufficient regional data' :
     forecast.readiness.status === 'degraded' ? 'Partial coverage' : null;
-  $('notice').textContent = ['Updated ' + formatTime(forecast.generated_at), status, coverage,
+  $('notice').textContent = ['Updated ' + formatTime(forecast.generated_at), status,
     refreshFailed ? 'Update failed · Showing last valid forecast' : null]
     .filter(Boolean).join(' · ');
-  $('notice').title = forecast.readiness.reasons.join(' · ');
+  $('coverage-notice').textContent = coverage || 'Data details';
+  $('coverage-reasons').textContent = forecast.readiness.reasons.join(' · ');
 }
 
 function periodFor(point) {
@@ -327,16 +329,18 @@ function drawHourlyDetails(point, row) {
   element('p', `Prior ${point.antecedent?.length || 0} h precipitation${sources}: ${amount(evidence.antecedent)} · Forecast QPF through selected hour: ${amount(evidence.forecast)}`, parent).className = 'muted';
   if (evidence.dryInputs) element('p', 'No precipitation in tracked inputs; older residual moisture is not ruled out.', parent);
   if (![icingSignals.none, icingSignals.unknown].includes(signal)) element('p', 'Precipitation-derived icing signal; severity is not calibrated.', parent).className = 'muted';
-  element('p', risk.drivers.join(' · '), parent);
-  if (risk.flags.length) element('p', risk.flags.join(' · '), parent).className = 'muted';
-  element('p', point.ndfd_issued ? 'NDFD issued ' + formatTime(point.ndfd_issued) : 'NDFD issue unavailable', parent)
+  const diagnostics = element('details', undefined, parent);
+  element('summary', 'Input details', diagnostics);
+  if (risk.drivers.length) element('p', risk.drivers.join(' · '), diagnostics);
+  if (risk.flags.length) element('p', risk.flags.join(' · '), diagnostics).className = 'muted';
+  element('p', point.ndfd_issued ? 'NDFD issued ' + formatTime(point.ndfd_issued) : 'NDFD issue unavailable', diagnostics)
     .className = 'muted';
 
   const {antecedent, forecast: coverage} = point.completeness;
-  element('p', `Antecedent observations ${antecedent.thermal}/${antecedent.hours} thermal, ${antecedent.precipitation}/${antecedent.hours} precipitation · Latest usable ${antecedent.freshest_usable ? formatTime(antecedent.freshest_usable) : 'unavailable'}`, parent)
+  element('p', `Antecedent observations ${antecedent.thermal}/${antecedent.hours} thermal, ${antecedent.precipitation}/${antecedent.hours} precipitation · Latest usable ${antecedent.freshest_usable ? formatTime(antecedent.freshest_usable) : 'unavailable'}`, diagnostics)
     .className = 'muted';
   element('p', 'Scored hours by 24-hour forecast window · ' +
-    coverage.map(window => `${window.start_lead_h}–${window.start_lead_h + 24}h ${window[surface]}/${window.hours}`).join(' · '), parent)
+    coverage.map(window => `${window.start_lead_h}–${window.start_lead_h + 24}h ${window[surface]}/${window.hours}`).join(' · '), diagnostics)
     .className = 'muted';
 
   const episodes = $('episodes');
@@ -387,13 +391,13 @@ function periodStatusText(summary) {
     return `Incomplete ${summary.expectedHours}-hour forecast period · ${summary.availableHours} hourly rows available`;
   }
   if (summary.classification === 'positive-incomplete') {
-    return `Positive modeled icing signal present · ${summary.unknownHours} of ${summary.expectedHours} hours unknown or incomplete${summary.boundaryUnknown ? ' · Boundary state unknown' : ''}`;
+    return 'Positive modeled icing signal present';
   }
   if (summary.classification === 'positive') return 'Positive modeled icing signal within selected period';
   if (summary.classification === 'unknown') {
-    return `Unknown conditions · no positive signal resolved · ${summary.unknownHours} of ${summary.expectedHours} hours unknown${summary.boundaryUnknown ? ' · Boundary state unknown' : ''}`;
+    return 'Unknown conditions';
   }
-  return 'No modeled icing signal in this fully known period · not an all-clear';
+  return 'No modeled icing signal';
 }
 
 function drawPeriodDetails(point) {
@@ -407,9 +411,6 @@ function drawPeriodDetails(point) {
     $('episodes').replaceChildren();
     return;
   }
-  if (summary.start && summary.end) {
-    element('p', `Requested period: ${formatInterval(summary.start, summary.end)}`, parent).className = 'muted';
-  }
   if (summary.classification === 'incomplete-period') {
     const reason = !summary.contiguous && summary.availableHours === summary.expectedHours
       ? 'Published rows are not a contiguous hourly period.'
@@ -417,15 +418,13 @@ function drawPeriodDetails(point) {
     element('p', reason, parent).className = 'period-warning';
     if (summary.availableEnd) element('p', `Available rows end at ${formatTime(summary.availableEnd)}.`, parent).className = 'muted';
   } else if (summary.unknownHours) {
-    element('p', `${summary.unknownHours} of ${summary.expectedHours} hours have unknown modeled conditions; known positive signals are still shown.`, parent)
+    element('p', `${summary.unknownHours} of ${summary.expectedHours} hours unknown.`, parent)
       .className = 'period-warning';
-  } else {
-    element('p', `${summary.knownHours} of ${summary.expectedHours} hourly ice-index samples are known.`, parent).className = 'muted';
   }
   if (summary.carryIn) element('p', 'Positive modeled sample at the period start (carry-in); not evidence of continuous icing or conditions now.', parent);
   if (summary.boundaryUnknown) element('p', 'Model state at the period boundary is unknown.', parent).className = 'period-warning';
   const minimum = Number.isFinite(summary.minPavementC)
-    ? `${show(fahrenheit(summary.minPavementC), 1)} °F from ${summary.temperatureHours}/${summary.expectedHours} available surface-temperature hours`
+    ? `${show(fahrenheit(summary.minPavementC), 1)} °F${summary.temperatureHours < summary.expectedHours ? ' (partial)' : ''}`
     : 'Unavailable';
   const values = element('dl', undefined, parent);
   values.className = 'key-value';
@@ -433,7 +432,9 @@ function drawPeriodDetails(point) {
   element('dd', minimum, values);
   const thermal = thermalEvidence(point,surface,summary.startIndex,summary.periodHours);
   if (thermal.unknownIceWarmHours || thermal.unknownIceColdHours || thermal.unknownIceNoTempHours) {
-    element('p',`Within available rows with unresolved ice index, estimated surface temperature is above freezing in ${thermal.unknownIceWarmHours}, at or below freezing in ${thermal.unknownIceColdHours}, and unavailable in ${thermal.unknownIceNoTempHours}.${thermal.unavailableRows ? " "+thermal.unavailableRows+" requested hourly rows unavailable." : ""} Thermal estimates do not resolve unknown moisture/ice history.`,parent).className='muted';
+    const details = element('details',undefined,parent);
+    element('summary','Temperature coverage',details);
+    element('p',`Unresolved icing hours: ${thermal.unknownIceWarmHours} above freezing, ${thermal.unknownIceColdHours} at/below freezing, ${thermal.unknownIceNoTempHours} without temperature. ${thermal.unavailableRows} requested rows missing. Warm estimates do not resolve moisture history.`,details).className='muted';
   }
   if (summary.snowUnassessedHours) {
     element('p', `Modeled snow present in ${summary.snowUnassessedHours} hours · snow and compacted-snow hazards remain unassessed.`, parent)
@@ -445,13 +446,8 @@ function drawPeriodDetails(point) {
 
   const episodes = $('episodes');
   episodes.replaceChildren();
-  element('h3', 'Modeled signal timing and persistence', episodes);
-  if (!summary.episodes.length) {
-    element('p', (summary.unknownHours || summary.boundaryUnknown)
-      ? 'No positive modeled signal was resolved in known samples; unknown hours may conceal an episode.'
-      : 'No positive modeled icing signal occurs in this period. This is not a statement that pavement is dry or safe.', episodes);
-    return;
-  }
+  if (!summary.episodes.length) return;
+  element('h3', 'Icing timing', episodes);
   summary.episodes.forEach((episode, index) => {
     const group = element('div', undefined, episodes);
     group.className = 'episode';
@@ -493,18 +489,21 @@ function drawPeriodDetails(point) {
 }
 
 function drawFreezeRace(point) {
-  const parent = $('freeze-race');
-  parent.replaceChildren();
+  const container = $('freeze-race');
+  container.replaceChildren();
   if (!point || forecastState === 'expired') return;
-  element('h3', 'Freeze race — wet pavement vs. freezing', parent);
+  const races = freezeRace(point);
+  const parent = element('details', undefined, container);
+  parent.open = races.some(race => ['crossed','already-frozen'].includes(race.status));
+  element('summary', '72h freeze timing', parent);
   const labels = {bridge: 'Bridge', road: 'Road'};
-  for (const race of freezeRace(point)) {
+  for (const race of races) {
     const line = element('p', undefined, parent);
     const name = labels[race.surface] + ' — ';
     if (race.status === 'unknown') {
       line.textContent = name + 'surface temperature unavailable in this forecast';
     } else if (race.status === 'no-freeze') {
-      line.textContent = name + `pavement stays above freezing (minimum ${show(fahrenheit(race.minPavementC), 1)} °F)`;
+      line.textContent = name + `minimum available ${show(fahrenheit(race.minPavementC), 1)} °F`;
     } else {
       const when = race.status === 'already-frozen'
         ? 'already at or below freezing at the first forecast sample ' + formatTime(race.crossingBy)
@@ -523,8 +522,6 @@ function drawFreezeRace(point) {
       line.textContent = name + when + ' · ' + water + drying;
     }
   }
-  element('p', 'Derived from the modeled hourly film and pavement estimates above; not measured pavement conditions.', parent)
-    .className = 'muted';
 }
 
 function drawDetails(point, row) {
@@ -535,7 +532,6 @@ function drawDetails(point, row) {
 
 function drawSummary() {
   $('summary-cards').replaceChildren();
-  $('quick-summary').textContent='';
   $('unknown-list').replaceChildren();
   $('unknown-details').hidden = true;
   $('thermal-evidence').textContent = '';
@@ -550,19 +546,18 @@ function drawSummary() {
     $('elevated').replaceChildren();
     if (summaries.some(summary => summary.classification === 'expired')) {
       $('summary').textContent = 'Expired forecast · historical period only · no future regional guidance';
-      $('quick-summary').textContent='No future guidance';
       return;
     }
-    for (const [count,label,style] of [[positives.length,'Positive signal','positive'],[none,'No signal in known period',''],[unresolved,'Unknown / incomplete','uncertain']]) {
+    for (const [count,label,style] of [[positives.length,'Icing signal','positive'],[none,'No signal',''],[unresolved,'Unknown','uncertain']]) {
       const card = element('div',undefined,$('summary-cards'));
       card.className = 'summary-card ' + style;
       element('strong',count,card);
       element('small',label,card);
     }
-    $('quick-summary').textContent=`${positives.length} positive · ${none} no signal · ${unresolved} unresolved locations`;
     const first = positives.flatMap(summary => summary.episodes).sort((a,b)=>Date.parse(a.firstVisible)-Date.parse(b.firstVisible))[0];
-    $('summary').textContent = (first ? (first.carryIn ? 'Positive sample at period boundary.' : 'Earliest positive sample by '+formatTime(first.firstVisible)+'.') :
-      'No positive modeled signal resolved. Not an all-clear.') + ` ${positiveIncomplete ? positiveIncomplete+' positive locations also have gaps. ' : ''}${snow} snow unassessed · ${snowUnknown} snow status unknown.`;
+    $('summary').textContent = [first ? (first.carryIn ? 'Signal at period start' : 'First signal by '+formatTime(first.firstVisible)) : null,
+      positiveIncomplete ? positiveIncomplete+' icing locations with gaps' : null,
+      snow ? snow+' snow unassessed' : null, snowUnknown ? snowUnknown+' snow unknown' : null].filter(Boolean).join(' · ');
     const thermals = forecast.points.map(point=>thermalEvidence(point,surface,periodStartIndex,periodHours));
     const sum = key=>thermals.reduce((total,value)=>total+value[key],0);
     const minima=thermals.map(value=>value.minimumC).filter(Number.isFinite);
@@ -572,16 +567,16 @@ function drawSummary() {
       const snowConcern=summary.snowUnassessedHours || summary.snowUnknownHours;
       const gap=summary.unknownHours || summary.boundaryUnknown || !summary.complete;
       if (!summary.anyPositive && !snowConcern && !gap) return;
-      const parent=summary.anyPositive || snowConcern ? $('elevated') : $('unknown-list');
+      const parent=summary.anyPositive || summary.snowUnassessedHours ? $('elevated') : $('unknown-list');
       const item=element('li',undefined,parent);
-      const label=summary.anyPositive ? (summary.carryIn ? 'Positive modeled signal at period start' : 'Positive modeled signal') :
+      const label=summary.anyPositive ? (summary.carryIn ? 'Signal at period start' : 'Icing signal') :
         gap ? 'Unknown / incomplete' : 'No modeled ice signal';
       element('button',`${forecast.points[i].name} · ${label}${snowConcern ? summary.snowUnassessedHours ? ' · Snow unassessed' : ' · Snow status unknown' : ''}`,item)
         .onclick=()=>choosePoint(i);
     });
     const collapsed=$('unknown-list').children.length;
     $('unknown-details').hidden=!collapsed;
-    $('unknown-heading').textContent=`Show ${collapsed} other unresolved locations`;
+    $('unknown-heading').textContent=`${collapsed} unresolved locations`;
     return;
   }
   const points = forecast.points.map((point, i) => ({point, i, risk: point.hours[hour][surface]}));
@@ -589,7 +584,6 @@ function drawSummary() {
   const count = key => signals.filter(({risk}) => icingSignal(risk) === icingSignals[key]).length;
   const unknown = points.filter(({risk}) => icingSignal(risk) === icingSignals.unknown).length;
   const snow = points.filter(({risk}) => risk.snow_status === 'unassessed');
-  $('quick-summary').textContent=`${signals.length} positive · ${unknown} unknown · ${snow.length} snow unassessed`;
   $('summary').textContent = `${count('refreeze')} refreezing · ${count('active')} active icing${count('unspecified') ? ' · ' + count('unspecified') + ' unclassified' : ''} · ${unknown} unknown · ${snow.length} unassessed snow`;
   $('elevated').replaceChildren();
   const listed = [...signals, ...snow.filter(entry => !signals.includes(entry))];
@@ -627,7 +621,7 @@ function drawRegionalTimeline() {
   $('regional-caption').textContent=`${surface === 'bridge'?'Bridges':'Roads'} · ${formatInterval(start,end)} · ${data.length}/${forecast.points.length} locations`;
   const header=element('thead',undefined,table);
   const headings=element('tr',undefined,header);
-  const location=element('th','Location / episode timing / coverage',headings);
+  const location=element('th','Location',headings);
   location.className='matrix-location'; location.scope='col';
   for (let i=0;i<periodHours;i+=6) {
     const group=element('th',tickTime.format(new Date(Date.parse(start)+(i+1)*3600000)),headings);
@@ -649,7 +643,12 @@ function drawRegionalTimeline() {
     const button=element('button',point.name,label);
     button.type='button';
     button.onclick=()=>choosePoint(index);
-    element('small',`${summary.knownHours}/${summary.expectedHours} known · ${summary.unknownHours} unknown${summary.boundaryUnknown?' · boundary unknown':''}${summary.snowUnassessedHours?' · snow unassessed':''}${summary.snowUnknownHours?' · snow status unknown':''}`,label);
+    const warnings = [summary.unknownHours ? summary.unknownHours+'h unknown' : null,
+      !summary.complete && !summary.unknownHours ? 'Incomplete' : null,
+      summary.boundaryUnknown ? 'Boundary unknown' : null,
+      summary.snowUnassessedHours ? 'Snow unassessed' : null,
+      summary.snowUnknownHours ? 'Snow unknown' : null].filter(Boolean);
+    if (warnings.length) element('small',warnings.join(' · '),label);
     for (const episode of summary.episodes) element('small',episodeText(episode),label);
     for (const cell of cells) {
       const td=element('td',undefined,tr);
@@ -809,7 +808,7 @@ function drawPlots(allRows) {
     graph.setAttribute('role','img');
     const legend=element('div',undefined,figure);legend.className='muted';
     labels.forEach((label,i)=>{const span=element('span',(i?' · ':'')+label,legend);span.style.color=colors[i];});
-    if(options.precipitation) element('div','QPF strip: green rain · blue snow · purple freezing rain/drizzle or sleet · ochre unresolved · gray missing',legend);
+    if(options.precipitation) element('div','QPF: green rain · blue snow · purple frozen/freezing precip · ochre unknown · gray missing',legend);
     const finite=values.flat().filter(Number.isFinite);
     let lower=Math.min(min,...finite),upper=Math.max(max,...finite);
     if (options.freezing) {lower=Math.floor(lower);upper=Math.ceil(upper);if(lower===upper){lower--;upper++;}}
@@ -858,7 +857,7 @@ function render() {
   $('hour').value = hour;
   $('hour').setAttribute('aria-valuetext', interval);
   $('lead').textContent = `+${hour + 1} h`;
-  $('series-caption').textContent = `${point.name} · ${surface === 'bridge' ? 'Bridge' : 'Road'} water quantities and icing uncertainty · ${chartLength} hours from issue · End-of-hour samples starting ${formatTime(point.hours[0].state_time)}`;
+  $('series-caption').textContent = `${point.name} · ${surface === 'bridge' ? 'Bridge' : 'Road'} · ${chartLength}h from issue`;
   drawMarkers();
   drawDetails(point, row);
   drawSummary();
