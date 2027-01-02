@@ -2,6 +2,11 @@
 
 Selected release history; GitHub commits, PRs and scientific QA records are authoritative. Entries are not automatically a scientific validation statement.
 
+## 2027-01-02 UTC — unresolved-moisture Unknown suppression fix (model 4.0-experimental.7)
+
+- Zero glaze indexes are no longer suppressed by moisture/amount/phase uncertainty when modeled pavement is above 5 °C; the uncertainty remains recorded and latched for later cold hours. A missing precipitation amount with phase resolved to `none` no longer latches moisture uncertainty. Antecedent hours whose QPE amount is unavailable resolve phase to `none` when the selected station's complete METAR positively reports no precipitation (amount stays missing in coverage). NDFD null-weather placeholder hours adopt the unanimous resolved phase of their single QPF source interval, flagged as adopted.
+- Motivation: the Jan. 2, 2027 09:15 UTC cycle published 2,216 of 4,320 surface-hours as Unknown — the systematically unpublished final antecedent QPE hour latched moisture uncertainty at all 30 points (first seven forecast hours suppressed), and NDFD placeholder weather latched it again inside the Jan. 3 rain blocks (23/30 points suppressed to the horizon at pavement 16–28 °C). A local same-start rebuild with the fix scored 4,152/4,320; remaining unknowns trace to genuine METAR thermal gaps. Schema unchanged; model version bump invalidates prior checkpoints for a clean replay.
+
 ## 2027-01-02 UTC — regional decision support and feasibility
 
 - Display all water-equivalent depths to one decimal inch (QPF/QPE, liquid film, frozen water, and SWE), with trace distinction and missingness preserved. Surface-water chart ticks use distinct tenths; plotted values and model calculations remain unrounded.

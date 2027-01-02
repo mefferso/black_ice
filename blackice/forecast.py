@@ -19,7 +19,7 @@ from .sources import (
 HORIZON = 72
 SPINUP = 22  # AviationWeather's rolling 24h history leaves a fetch margin.
 SCHEMA = 2
-MODEL_VERSION = "4.0-experimental.6"
+MODEL_VERSION = "4.0-experimental.7"
 ICING_SCOPE = "precipitation_only"
 SETTINGS = Settings()
 SIGNATURE = hashlib.sha256(json.dumps(

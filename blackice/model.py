@@ -35,6 +35,10 @@ class Settings:
     high_index: int = 65
     initial_thermal_hours: int = 12
     snow_notice_swe_mm: float = 0.1
+    # Above this pavement temperature unresolved water would be liquid at the
+    # sample time, so moisture/amount/phase uncertainty is recorded but does
+    # not suppress a zero glaze index. Matches the warm-dry reset threshold.
+    moisture_gate_pavement_c: float = 5.0
 
 
 @dataclass
@@ -107,7 +111,15 @@ def assess(state, forcing, config):
     incomplete = bool(uncertainty)
     if state.thermal_interpolation:
         uncertainty.append("thermal_interpolation")
-    if incomplete and index == 0:
+    # Moisture, amount and phase uncertainty suppress a zero index only when
+    # the modeled surface is cold enough for the unresolved water to be ice
+    # at this sample. Warmer than the gate, the uncertainty remains recorded
+    # above (and in flags/confidence) and the moisture state stays latched
+    # for later cold hours, but a warm zero is a measured zero, not a gap.
+    moisture_codes = {"precipitation_amount", "precipitation_phase", "antecedent_moisture"}
+    warm = state.pavement > config.moisture_gate_pavement_c
+    blocking = [code for code in uncertainty if not (warm and code in moisture_codes)]
+    if incomplete and blocking and index == 0:
         index = None
     category = ("Unknown" if index is None else "High" if index >= config.high_index
                 else "Moderate" if index >= config.moderate_index else "Low" if index else "Minimal")
@@ -154,7 +166,14 @@ def advance(state, forcing, when, location, surface, config=Settings()):
     if amount == 0 and phase in ("rain", "snow", "active"):
         amount = None
         forcing = dict(forcing, qpf_mm=None, flags=[*forcing["flags"], "Precipitation indicated with zero amount"])
-    if amount is None or (amount > 0 and phase is None):
+    # A missing amount latches moisture uncertainty unless the phase evidence
+    # positively resolves to no precipitation (e.g. a same-station METAR
+    # reporting none for an hour whose QPE product is unavailable). The amount
+    # itself stays missing in the record; only the latch is skipped.
+    if amount is None:
+        if phase != "none":
+            state.moisture_uncertain = True
+    elif amount > 0 and phase is None:
         state.moisture_uncertain = True
     vapor_air = vapor_pressure(min(air, dew))
     kelvin = air + 273.15
