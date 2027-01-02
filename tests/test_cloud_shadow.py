@@ -96,3 +96,59 @@ class ShadowProbe(unittest.TestCase):
         finally:
             if previous is not None:
                 os.environ["BLACKICE_SHADOW_ONLY"] = previous
+
+    def test_candidate_fingerprint_is_stable_without_new_run(self):
+        def evaluate(at):
+            return check_shadow(
+                now=at,
+                publication_reader=lambda now: (NOW - timedelta(hours=5), "readable"),
+                runs_reader=lambda now, token: [{
+                    "status": "completed",
+                    "createdAt": (NOW - timedelta(hours=4)).isoformat(),
+                }],
+            )
+        first = evaluate(NOW)
+        later = evaluate(NOW + timedelta(minutes=15))
+        self.assertTrue(first["would_dispatch"])
+        self.assertEqual(first["candidate_fingerprint"], later["candidate_fingerprint"])
+        self.assertEqual(len(first["candidate_fingerprint"]), 16)
+
+    def test_http_unknown_dependency_returns_200_without_retry_pressure(self):
+        import os
+        from unittest.mock import patch
+        statuses = []
+        env = {"REQUEST_METHOD": "POST", "PATH_INFO": "/check",
+               "HTTP_X_CLOUDSCHEDULER_SCHEDULETIME": "2027-01-02T11:59:00Z"}
+        with patch.dict(os.environ, {"BLACKICE_SHADOW_ONLY": "1"}), patch(
+            "tools.cloud_shadow.check_shadow",
+            return_value={"mode": "shadow", "decision": "unknown",
+                          "would_dispatch": False, "reason": "dependency_error"},
+        ):
+            response = application(env, lambda status, headers: statuses.append(status))
+        import json
+        body = json.loads(b"".join(response))
+        self.assertEqual(statuses, ["200 OK"])
+        self.assertFalse(body["would_dispatch"])
+        self.assertEqual(body["scheduled_at_utc"], "2027-01-02T11:59:00+00:00")
+        self.assertGreaterEqual(body["start_delay_seconds"], 0)
+
+    def test_github_run_fetch_uses_read_only_get_and_encoded_date(self):
+        import json
+        from io import BytesIO
+        from tools.cloud_shadow import github_runs
+        requests = []
+        class Response(BytesIO):
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                self.close()
+        def fake_open(request, timeout):
+            requests.append(request)
+            return Response(json.dumps({"total_count": 1, "workflow_runs": [
+                run(NOW - timedelta(minutes=55)),
+            ]}).encode())
+        rows = github_runs(NOW, None, open_url=fake_open)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(requests[0].get_method(), "GET")
+        self.assertIn("created=%3E%3D", requests[0].full_url)
+        self.assertIsNone(requests[0].get_header("Authorization"))
